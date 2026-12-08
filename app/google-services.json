@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "190602453367",
+    "project_id": "gestion-absences-4fbaa",
+    "storage_bucket": "gestion-absences-4fbaa.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:190602453367:android:8d74dcd82ae260dd9b0172",
+        "android_client_info": {
+          "package_name": "com.gestion.absences"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC8M6RWY5_SK6ZOO-0B35yoEXYKCbUNInk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

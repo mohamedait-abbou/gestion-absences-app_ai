@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Thème de la fenêtre ; les couleurs de l'interface sont définies en Compose (ui/theme). -->
+    <style name="Theme.GestionAbsences" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#1E4E8C</item>
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+</resources>

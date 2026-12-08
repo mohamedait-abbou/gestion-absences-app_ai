@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Gestion des absences</string>
+    <string name="channel_absences">Absences</string>
+    <string name="channel_absences_desc">Notifications d\'absence et de réclamation</string>
+</resources>

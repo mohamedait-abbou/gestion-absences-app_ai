@@ -1,0 +1,2 @@
+Placez ici le modèle : mobilefacenet.tflite
+(voir README, étape 1.5)
