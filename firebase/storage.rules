@@ -1,0 +1,16 @@
+rules_version = '2';
+
+// Justificatifs des réclamations (E-03).
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /justificatifs/{etudiantId}/{fichier} {
+      // L'étudiant n'envoie que dans son propre dossier, une image de moins de 5 Mo.
+      allow create: if request.auth != null
+        && request.auth.uid == etudiantId
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      // Lecture : tout utilisateur connecté qui possède le lien (le prof via la réclamation).
+      allow read: if request.auth != null;
+    }
+  }
+}

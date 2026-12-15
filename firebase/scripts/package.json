@@ -1,0 +1,11 @@
+{
+  "name": "gestion-absences-scripts",
+  "private": true,
+  "description": "Création des comptes et données de test",
+  "scripts": {
+    "donnees-test": "node creer-donnees-test.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0"
+  }
+}

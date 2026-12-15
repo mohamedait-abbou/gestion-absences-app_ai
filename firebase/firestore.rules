@@ -1,0 +1,81 @@
+rules_version = '2';
+
+// Règles de sécurité Firestore : chaque rôle n'accède qu'à ses propres données
+// (exigence "Sécurité" du cahier des charges).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Fonctions utilitaires
+    function connecte() { return request.auth != null; }
+    function moi() { return request.auth.uid; }
+    function role() { return get(/databases/$(database)/documents/users/$(moi())).data.role; }
+    function estAdmin() { return connecte() && role() == 'ADMIN'; }
+    function estProf() { return connecte() && role() == 'PROF'; }
+    function estEtudiant() { return connecte() && role() == 'ETUDIANT'; }
+    function champsModifies() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // ---------- users
+    match /users/{userId} {
+      // Chacun lit son profil ; l'admin lit tout ; le prof lit les comptes (listes d'appel).
+      allow read: if connecte() && (moi() == userId || estAdmin() || estProf());
+      allow create, delete: if estAdmin();
+      // L'admin modifie tout ; un utilisateur ne peut changer que son jeton de notification.
+      allow update: if estAdmin()
+        || (connecte() && moi() == userId && champsModifies().hasOnly(['jetonFCM']));
+
+      // Embeddings du visage : jamais lisibles par les étudiants (même le leur).
+      match /prive/{doc} {
+        allow read: if estAdmin() || estProf();
+        allow write: if estAdmin();
+      }
+    }
+
+    // ---------- groupes et matières : lecture pour tous les connectés, écriture admin
+    match /groupes/{id} {
+      allow read: if connecte();
+      allow write: if estAdmin();
+    }
+    match /matieres/{id} {
+      allow read: if connecte();
+      allow write: if estAdmin();
+    }
+
+    // ---------- seances
+    match /seances/{id} {
+      allow read: if connecte();
+      allow create, delete: if estAdmin();
+      allow update: if estAdmin()
+        || (estProf() && resource.data.profId == moi() && champsModifies().hasOnly(['appelFait']));
+    }
+
+    // ---------- absences
+    match /absences/{id} {
+      allow read: if estAdmin()
+        || (estProf() && resource.data.profId == moi())
+        || (estEtudiant() && resource.data.etudiantId == moi());
+      // Seul le prof de la séance crée / supprime (correction d'appel) les absences.
+      allow create: if estProf() && request.resource.data.profId == moi()
+        && get(/databases/$(database)/documents/seances/$(request.resource.data.seanceId)).data.profId == moi();
+      allow delete: if estAdmin() || (estProf() && resource.data.profId == moi());
+      // Le prof change le statut (réclamation acceptée -> JUSTIFIE).
+      allow update: if estAdmin()
+        || (estProf() && resource.data.profId == moi() && champsModifies().hasOnly(['statut']));
+    }
+
+    // ---------- reclamations
+    match /reclamations/{id} {
+      allow read: if estAdmin()
+        || (estProf() && resource.data.profId == moi())
+        || (estEtudiant() && resource.data.etudiantId == moi());
+      // L'étudiant crée une réclamation sur SA propre absence, en attente.
+      allow create: if estEtudiant()
+        && request.resource.data.etudiantId == moi()
+        && request.resource.data.statut == 'EN_ATTENTE'
+        && get(/databases/$(database)/documents/absences/$(request.resource.data.absenceId)).data.etudiantId == moi();
+      // Le prof répond (statut + commentaire uniquement).
+      allow update: if estAdmin()
+        || (estProf() && resource.data.profId == moi() && champsModifies().hasOnly(['statut', 'reponseProf']));
+      allow delete: if estAdmin();
+    }
+  }
+}

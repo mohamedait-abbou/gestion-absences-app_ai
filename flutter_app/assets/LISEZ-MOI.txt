@@ -1,0 +1,2 @@
+Le modèle MobileFaceNet est fourni : mobilefacenet.tflite.
+Son attribution et les informations de licence/provenance sont dans MODEL_LICENSE.txt.
