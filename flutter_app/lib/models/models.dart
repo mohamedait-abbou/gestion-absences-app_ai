@@ -52,7 +52,8 @@ StatutAbsence statutAbsenceFromString(String? v) =>
 String statutAbsenceToString(StatutAbsence s) =>
     s == StatutAbsence.justifie ? 'JUSTIFIE' : 'ABSENT';
 
-ModeSaisie modeFromString(String? v) => v == 'IA' ? ModeSaisie.ia : ModeSaisie.manuel;
+ModeSaisie modeFromString(String? v) =>
+    v == 'IA' ? ModeSaisie.ia : ModeSaisie.manuel;
 String modeToString(ModeSaisie m) => m == ModeSaisie.ia ? 'IA' : 'MANUEL';
 
 StatutReclamation statutReclamationFromString(String? v) {
@@ -98,6 +99,7 @@ class AppUser {
   final String? groupeId;
   final String? jetonFCM;
   final bool visageEnregistre;
+  final int visageVersion;
 
   const AppUser({
     required this.id,
@@ -108,30 +110,33 @@ class AppUser {
     this.groupeId,
     this.jetonFCM,
     this.visageEnregistre = false,
+    this.visageVersion = 0,
   });
 
   String get nomComplet => '$prenom $nom'.trim();
 
   factory AppUser.fromMap(String id, Map<String, dynamic> m) => AppUser(
-        id: id,
-        nom: (m['nom'] ?? '') as String,
-        prenom: (m['prenom'] ?? '') as String,
-        email: (m['email'] ?? '') as String,
-        role: roleFromString(m['role'] as String?),
-        groupeId: m['groupeId'] as String?,
-        jetonFCM: m['jetonFCM'] as String?,
-        visageEnregistre: (m['visageEnregistre'] ?? false) as bool,
-      );
+    id: id,
+    nom: (m['nom'] ?? '') as String,
+    prenom: (m['prenom'] ?? '') as String,
+    email: (m['email'] ?? '') as String,
+    role: roleFromString(m['role'] as String?),
+    groupeId: m['groupeId'] as String?,
+    jetonFCM: m['jetonFCM'] as String?,
+    visageEnregistre: (m['visageEnregistre'] ?? false) as bool,
+    visageVersion: (m['visageVersion'] as num?)?.toInt() ?? 0,
+  );
 
   Map<String, dynamic> toMap() => {
-        'nom': nom,
-        'prenom': prenom,
-        'email': email,
-        'role': roleToString(role),
-        'groupeId': groupeId,
-        'jetonFCM': jetonFCM,
-        'visageEnregistre': visageEnregistre,
-      };
+    'nom': nom,
+    'prenom': prenom,
+    'email': email,
+    'role': roleToString(role),
+    'groupeId': groupeId,
+    'jetonFCM': jetonFCM,
+    'visageEnregistre': visageEnregistre,
+    'visageVersion': visageVersion,
+  };
 }
 
 /** Collection `groupes`. */
@@ -140,18 +145,31 @@ class Groupe {
   final String nom;
   final String filiere;
   final String niveau;
-  const Groupe({required this.id, this.nom = '', this.filiere = '', this.niveau = ''});
+  const Groupe({
+    required this.id,
+    this.nom = '',
+    this.filiere = '',
+    this.niveau = '',
+  });
 
   factory Groupe.fromMap(String id, Map<String, dynamic> m) => Groupe(
-        id: id,
-        nom: (m['nom'] ?? '') as String,
-        filiere: (m['filiere'] ?? '') as String,
-        niveau: (m['niveau'] ?? '') as String,
-      );
+    id: id,
+    nom: (m['nom'] ?? '') as String,
+    filiere: (m['filiere'] ?? '') as String,
+    niveau: (m['niveau'] ?? '') as String,
+  );
 
-  Map<String, dynamic> toMap() => {'nom': nom, 'filiere': filiere, 'niveau': niveau};
+  Map<String, dynamic> toMap() => {
+    'nom': nom,
+    'filiere': filiere,
+    'niveau': niveau,
+  };
 
-  String get label => [nom, if (filiere.isNotEmpty) filiere, if (niveau.isNotEmpty) niveau].join(' · ');
+  String get label => [
+    nom,
+    if (filiere.isNotEmpty) filiere,
+    if (niveau.isNotEmpty) niveau,
+  ].join(' · ');
 }
 
 /** Collection `matieres`. */
@@ -160,16 +178,25 @@ class Matiere {
   final String nom;
   final String? profId;
   final List<String> groupeIds;
-  const Matiere({required this.id, this.nom = '', this.profId, this.groupeIds = const []});
+  const Matiere({
+    required this.id,
+    this.nom = '',
+    this.profId,
+    this.groupeIds = const [],
+  });
 
   factory Matiere.fromMap(String id, Map<String, dynamic> m) => Matiere(
-        id: id,
-        nom: (m['nom'] ?? '') as String,
-        profId: m['profId'] as String?,
-        groupeIds: List<String>.from((m['groupeIds'] ?? const []) as List),
-      );
+    id: id,
+    nom: (m['nom'] ?? '') as String,
+    profId: m['profId'] as String?,
+    groupeIds: List<String>.from((m['groupeIds'] ?? const []) as List),
+  );
 
-  Map<String, dynamic> toMap() => {'nom': nom, 'profId': profId, 'groupeIds': groupeIds};
+  Map<String, dynamic> toMap() => {
+    'nom': nom,
+    'profId': profId,
+    'groupeIds': groupeIds,
+  };
 }
 
 /** Collection `seances`. date yyyy-MM-dd, heures HH:mm. */
@@ -199,29 +226,29 @@ class Seance {
   });
 
   factory Seance.fromMap(String id, Map<String, dynamic> m) => Seance(
-        id: id,
-        matiereId: (m['matiereId'] ?? '') as String,
-        groupeId: (m['groupeId'] ?? '') as String,
-        profId: (m['profId'] ?? '') as String,
-        date: (m['date'] ?? '') as String,
-        heureDebut: (m['heureDebut'] ?? '') as String,
-        heureFin: (m['heureFin'] ?? '') as String,
-        appelFait: (m['appelFait'] ?? false) as bool,
-        matiereNom: (m['matiereNom'] ?? '') as String,
-        groupeNom: (m['groupeNom'] ?? '') as String,
-      );
+    id: id,
+    matiereId: (m['matiereId'] ?? '') as String,
+    groupeId: (m['groupeId'] ?? '') as String,
+    profId: (m['profId'] ?? '') as String,
+    date: (m['date'] ?? '') as String,
+    heureDebut: (m['heureDebut'] ?? '') as String,
+    heureFin: (m['heureFin'] ?? '') as String,
+    appelFait: (m['appelFait'] ?? false) as bool,
+    matiereNom: (m['matiereNom'] ?? '') as String,
+    groupeNom: (m['groupeNom'] ?? '') as String,
+  );
 
   Map<String, dynamic> toMap() => {
-        'matiereId': matiereId,
-        'groupeId': groupeId,
-        'profId': profId,
-        'date': date,
-        'heureDebut': heureDebut,
-        'heureFin': heureFin,
-        'appelFait': appelFait,
-        'matiereNom': matiereNom,
-        'groupeNom': groupeNom,
-      };
+    'matiereId': matiereId,
+    'groupeId': groupeId,
+    'profId': profId,
+    'date': date,
+    'heureDebut': heureDebut,
+    'heureFin': heureFin,
+    'appelFait': appelFait,
+    'matiereNom': matiereNom,
+    'groupeNom': groupeNom,
+  };
 
   String get creneau => '$heureDebut - $heureFin';
 }
@@ -256,36 +283,37 @@ class Absence {
     this.etudiantNom = '',
   });
 
-  static String idPour(String seanceId, String etudiantId) => '${seanceId}_$etudiantId';
+  static String idPour(String seanceId, String etudiantId) =>
+      '${seanceId}_$etudiantId';
 
   factory Absence.fromMap(String id, Map<String, dynamic> m) => Absence(
-        id: id,
-        seanceId: (m['seanceId'] ?? '') as String,
-        etudiantId: (m['etudiantId'] ?? '') as String,
-        statut: statutAbsenceFromString(m['statut'] as String?),
-        mode: modeFromString(m['mode'] as String?),
-        profId: (m['profId'] ?? '') as String,
-        groupeId: (m['groupeId'] ?? '') as String,
-        matiereId: (m['matiereId'] ?? '') as String,
-        matiereNom: (m['matiereNom'] ?? '') as String,
-        date: (m['date'] ?? '') as String,
-        heureDebut: (m['heureDebut'] ?? '') as String,
-        etudiantNom: (m['etudiantNom'] ?? '') as String,
-      );
+    id: id,
+    seanceId: (m['seanceId'] ?? '') as String,
+    etudiantId: (m['etudiantId'] ?? '') as String,
+    statut: statutAbsenceFromString(m['statut'] as String?),
+    mode: modeFromString(m['mode'] as String?),
+    profId: (m['profId'] ?? '') as String,
+    groupeId: (m['groupeId'] ?? '') as String,
+    matiereId: (m['matiereId'] ?? '') as String,
+    matiereNom: (m['matiereNom'] ?? '') as String,
+    date: (m['date'] ?? '') as String,
+    heureDebut: (m['heureDebut'] ?? '') as String,
+    etudiantNom: (m['etudiantNom'] ?? '') as String,
+  );
 
   Map<String, dynamic> toMap() => {
-        'seanceId': seanceId,
-        'etudiantId': etudiantId,
-        'statut': statutAbsenceToString(statut),
-        'mode': modeToString(mode),
-        'profId': profId,
-        'groupeId': groupeId,
-        'matiereId': matiereId,
-        'matiereNom': matiereNom,
-        'date': date,
-        'heureDebut': heureDebut,
-        'etudiantNom': etudiantNom,
-      };
+    'seanceId': seanceId,
+    'etudiantId': etudiantId,
+    'statut': statutAbsenceToString(statut),
+    'mode': modeToString(mode),
+    'profId': profId,
+    'groupeId': groupeId,
+    'matiereId': matiereId,
+    'matiereNom': matiereNom,
+    'date': date,
+    'heureDebut': heureDebut,
+    'etudiantNom': etudiantNom,
+  };
 }
 
 /** Collection `reclamations`. */
@@ -319,31 +347,33 @@ class Reclamation {
   });
 
   factory Reclamation.fromMap(String id, Map<String, dynamic> m) => Reclamation(
-        id: id,
-        absenceId: (m['absenceId'] ?? '') as String,
-        etudiantId: (m['etudiantId'] ?? '') as String,
-        message: (m['message'] ?? '') as String,
-        justificatifUrl: m['justificatifUrl'] as String?,
-        statut: statutReclamationFromString(m['statut'] as String?),
-        reponseProf: m['reponseProf'] as String?,
-        date: (m['date'] ?? 0) is int ? (m['date'] ?? 0) as int : ((m['date'] ?? 0) as num).toInt(),
-        profId: (m['profId'] ?? '') as String,
-        etudiantNom: (m['etudiantNom'] ?? '') as String,
-        matiereNom: (m['matiereNom'] ?? '') as String,
-        dateAbsence: (m['dateAbsence'] ?? '') as String,
-      );
+    id: id,
+    absenceId: (m['absenceId'] ?? '') as String,
+    etudiantId: (m['etudiantId'] ?? '') as String,
+    message: (m['message'] ?? '') as String,
+    justificatifUrl: m['justificatifUrl'] as String?,
+    statut: statutReclamationFromString(m['statut'] as String?),
+    reponseProf: m['reponseProf'] as String?,
+    date: (m['date'] ?? 0) is int
+        ? (m['date'] ?? 0) as int
+        : ((m['date'] ?? 0) as num).toInt(),
+    profId: (m['profId'] ?? '') as String,
+    etudiantNom: (m['etudiantNom'] ?? '') as String,
+    matiereNom: (m['matiereNom'] ?? '') as String,
+    dateAbsence: (m['dateAbsence'] ?? '') as String,
+  );
 
   Map<String, dynamic> toMap() => {
-        'absenceId': absenceId,
-        'etudiantId': etudiantId,
-        'message': message,
-        'justificatifUrl': justificatifUrl,
-        'statut': statutReclamationToString(statut),
-        'reponseProf': reponseProf,
-        'date': date,
-        'profId': profId,
-        'etudiantNom': etudiantNom,
-        'matiereNom': matiereNom,
-        'dateAbsence': dateAbsence,
-      };
+    'absenceId': absenceId,
+    'etudiantId': etudiantId,
+    'message': message,
+    'justificatifUrl': justificatifUrl,
+    'statut': statutReclamationToString(statut),
+    'reponseProf': reponseProf,
+    'date': date,
+    'profId': profId,
+    'etudiantNom': etudiantNom,
+    'matiereNom': matiereNom,
+    'dateAbsence': dateAbsence,
+  };
 }

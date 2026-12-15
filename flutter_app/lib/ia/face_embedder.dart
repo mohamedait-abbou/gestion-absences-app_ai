@@ -14,7 +14,9 @@ class FaceEmbedder {
 
   Future<void> charger() async {
     try {
-      _interpreter = await Interpreter.fromAsset(ParametresIA.fichierModele.replaceFirst('assets/', ''));
+      _interpreter = await Interpreter.fromAsset(
+        ParametresIA.fichierModele.replaceFirst('assets/', ''),
+      );
     } catch (e) {
       // tenter avec le chemin complet asset
       try {
@@ -38,9 +40,15 @@ class FaceEmbedder {
     if (interp == null) {
       throw StateError('Modèle non chargé (${ParametresIA.fichierModele}).');
     }
-    final resized = (visage.width == tailleEntree && visage.height == tailleEntree)
+    final resized =
+        (visage.width == tailleEntree && visage.height == tailleEntree)
         ? visage
-        : img.copyResize(visage, width: tailleEntree, height: tailleEntree, interpolation: img.Interpolation.linear);
+        : img.copyResize(
+            visage,
+            width: tailleEntree,
+            height: tailleEntree,
+            interpolation: img.Interpolation.linear,
+          );
 
     // input: [lot, h, w, 3]
     final input = List.generate(
@@ -61,7 +69,9 @@ class FaceEmbedder {
     // output: [lot, dimension]
     final output = List.generate(lot, (_) => List.filled(dimension, 0.0));
     interp.run(input, output);
-    return _normaliser(List<double>.from(output[0].map((e) => (e as num).toDouble())));
+    return _normaliser(
+      List<double>.from(output[0].map((e) => (e as num).toDouble())),
+    );
   }
 
   List<double> _normaliser(List<double> v) {

@@ -1,6 +1,6 @@
 # Gestion des absences — Flutter + IA embarquée
 
-Application Android de gestion des absences avec **appel manuel** ou **appel par reconnaissance faciale** à partir d'une vidéo de 10 secondes. L'IA (détection de visage ML Kit + MobileFaceNet/TFLite + similarité cosinus) s'exécute **entièrement sur le téléphone**, sans envoyer la vidéo à un serveur.
+Application Android de gestion des absences avec **appel manuel** ou **appel par reconnaissance faciale** à partir d'une vidéo de 10 secondes. L'IA (détection de visage ML Kit, alignement des yeux, MobileFaceNet/TFLite et similarité cosinus) s'exécute **entièrement sur le téléphone**, sans envoyer la vidéo à un serveur.
 
 Trois espaces : **administrateur**, **professeur**, **étudiant**.
 
@@ -15,7 +15,7 @@ Trois espaces : **administrateur**, **professeur**, **étudiant**.
 | **Administrateur** | Comptes (recherche, filtres, création, import CSV), groupes, matières, séances (répétition hebdomadaire), enregistrement des visages, statistiques |
 | **Professeur** | Séances du jour, appel manuel ou vidéo, correction du résultat de l'IA, historique, réponses aux réclamations |
 | **Étudiant** | Mes absences (total, par matière, détail), réclamation avec justificatif photo, suivi des réponses, alerte au-delà de 5 absences non justifiées |
-| **IA embarquée** | Détection des visages (ML Kit), empreinte faciale (MobileFaceNet/TFLite), appariement par similarité cosinus — 100 % hors ligne |
+| **IA embarquée** | Détection des visages (ML Kit), alignement des yeux, empreinte faciale (MobileFaceNet/TFLite), appariement par similarité cosinus — 100 % hors ligne |
 | **Notifications** | FCM à la validation d'une absence, à la réponse d'une réclamation et au dépassement du seuil |
 
 ### Stack
@@ -67,15 +67,15 @@ L'application ne permet pas de s'inscrire soi-même. Le script crée un administ
 1. Console Firebase → **Paramètres du projet** → **Comptes de service** → *Générer une nouvelle clé privée*.
 2. Enregistrez le fichier sous **`firebase/scripts/service-account.json`**.
    Ce fichier est ignoré par Git : ne le partagez jamais.
-3. Lancez :
+3. Lancez en choisissant vous-même le mot de passe de test (il n'est pas stocké dans le dépôt) :
 
 ```bash
 cd firebase/scripts
 npm install
-node creer-donnees-test.js
+MOT_DE_PASSE='un-mot-de-passe-de-test' node creer-donnees-test.js
 ```
 
-Comptes créés (mot de passe **`Test1234`**) :
+Comptes créés :
 
 | Rôle | Email |
 |---|---|
@@ -85,7 +85,7 @@ Comptes créés (mot de passe **`Test1234`**) :
 | Étudiants GI-2A | `etudiant1@ecole.ma` … `etudiant4@ecole.ma` |
 | Étudiants GI-2B | `etudiant5@ecole.ma`, `etudiant6@ecole.ma` |
 
-> Changez `MOT_DE_PASSE` dans `firebase/scripts/creer-donnees-test.js` avant tout usage réel. Les comptes ci-dessus sont uniquement destinés aux tests.
+> Les comptes ci-dessus sont uniquement destinés aux tests. Le mot de passe est celui que vous avez passé dans `MOT_DE_PASSE`.
 
 ---
 
@@ -132,21 +132,34 @@ Le modèle est fourni tel quel, pour un usage scolaire/démonstration. Il ne con
 
 ### Utilisation
 
-1. **Enregistrer les visages** : Admin → Comptes → icône visage. Ajoutez 3 à 5 photos nettes, de face, avec un bon éclairage. Seuls les vecteurs sont stockés dans `users/{id}/prive/visage` ; les photos sont supprimées après l'analyse.
-2. **Faire l'appel** : Professeur → Séance → *Appel par vidéo (IA)*. Filmez environ 10 secondes en gardant les visages visibles.
-3. L'analyse extrait 3 images/seconde. Un étudiant est reconnu s'il apparaît dans au moins 2 images avec un score ≥ 0,60.
-4. Le professeur **corrige le résultat avant validation**. Les visages non reconnus sont affichés pour être associés manuellement.
+1. **Enregistrer les visages** : Admin → Comptes → compte étudiant → *Enregistrer le visage*. Ajoutez **3 à 5 photos de face**, avec les **deux yeux visibles**, un bon éclairage et le visage occupant au moins **20 % de la largeur**. L'IA aligne les yeux sur un gabarit ArcFace 112 × 112 avant de calculer l'empreinte. Seuls les vecteurs sont stockés dans `users/{id}/prive/visage` ; les photos sont supprimées après l'analyse.
+2. **Faire l'appel** : Professeur → Séance → *Appel par vidéo (IA)*. Filmez environ 10 secondes en gardant les visages de face, pas trop petits, avec une lumière uniforme.
+3. L'analyse extrait 3 images/seconde, aligne chaque visage détecté et le compare aux empreintes du groupe.
+4. Un étudiant est reconnu s'il apparaît dans au moins **3 images**, avec un score cosinus ≥ **0,55** et une marge ≥ **0,05** sur le deuxième étudiant.
+5. Le professeur **corrige le résultat avant validation**. Les visages non reconnus sont affichés pour être associés manuellement.
+
+> **Après une mise à jour de l'IA**, les anciennes empreintes (version 1, calculées sans alignement des yeux) sont ignorées. Le compte affiche **« visage à ré-enregistrer »** : ré-enregistrez le visage, sinon l'IA le marquera absent (vous pourrez toujours corriger manuellement).
 
 ### Pourquoi un étudiant présent peut être marqué absent
 
-- **Aucun visage enregistré** pour cet étudiant : il ne peut jamais être reconnu. Vérifiez Admin → Comptes (`visage non enregistré`).
+- **Empreinte ancienne ou visage non enregistré** : l'étudiant ne peut pas être reconnu. Vérifiez Admin → Comptes (`visage à ré-enregistrer` / pas de visage).
 - **Visage trop petit / trop loin**, flou, de profil, masqué, en contre-jour ou mal éclairé.
-- **Seuil de similarité trop strict** : `seuilSimilarite` vaut `0.60` dans `flutter_app/lib/ia/parametres_ia.dart`. Après tests, une valeur de `0.50` à `0.55` peut réduire les faux négatifs, au prix de plus de faux positifs.
-- **Mauvaise personne enregistrée** ou photos d'enregistrement de mauvaise qualité.
-- **Vidéo trop courte** ou visage visible dans moins de 2 images.
+- **Photos d'enregistrement de mauvaise qualité** : visage de profil, yeux cachés, photo sombre ou visage trop petit.
+- **Seuil ou marge trop stricts** : `seuilSimilarite` vaut `0,55` et `margeSimilarite` vaut `0,05` dans `flutter_app/lib/ia/parametres_ia.dart`. Ne les baissez qu'après avoir vérifié les scores réels dans les logs.
+- **Vidéo trop courte** ou visage visible dans moins de 3 images.
 - **Groupe de la séance** ne correspond pas au groupe des étudiants.
 
 L'IA est une aide à l'appel : le résultat doit toujours être vérifié par le professeur avant validation.
+
+### Diagnostic des scores
+
+En build debug, l'application écrit une ligne `[IA]` par image analysée avec le nombre de visages, le meilleur étudiant, son score et si le match est retenu :
+
+```bash
+adb logcat | grep '\[IA\]'
+```
+
+Exemple : `[IA] frame 12: 4 visage(s) 3f2a91c8=0.78✓, ...`. Si un étudiant présent a un score autour de 0,3–0,4, son empreinte est probablement ancienne ou de mauvaise qualité : ré-enregistrez son visage.
 
 ---
 
@@ -157,7 +170,7 @@ L'IA est une aide à l'appel : le résultat doit toujours être vérifié par le
 ├── flutter_app/                 # application Flutter (avec IA)
 │   ├── lib/
 │   │   ├── data/                # repositories Firebase + état de session
-│   │   ├── ia/                  # ML Kit, TFLite, matching cosinus, analyse vidéo
+│   │   ├── ia/                  # ML Kit, alignement des yeux, TFLite, matching cosinus, analyse vidéo
 │   │   ├── models/              # modèles Firestore + ResultatAppel
 │   │   ├── services/            # notifications FCM
 │   │   └── ui/                  # écrans Auth / Admin / Prof / Étudiant
@@ -193,7 +206,9 @@ L'IA est une aide à l'appel : le résultat doit toujours être vérifié par le
 |---|---|
 | `File google-services.json is missing` | Placez votre fichier dans `flutter_app/android/app/`. |
 | `The query requires an index` | Déployez les index : `firebase deploy --only firestore`. |
-| Aucun visage reconnu | Vérifiez l'enregistrement des visages, l'éclairage, la distance et le seuil `seuilSimilarite`. |
+| Aucun visage reconnu | Vérifiez que les visages sont marqués « visage OK » (pas « à ré-enregistrer »), l'éclairage, la distance et les scores dans `adb logcat | grep '\[IA\]'`. |
+| « visage à ré-enregistrer » | L'empreinte date de l'ancienne version sans alignement. Ré-enregistrez le visage avec 3 à 5 photos de face, yeux visibles. |
+| Scores faibles (< 0,4) | Visage trop petit/flou, photo d'enregistrement de mauvaise qualité ou empreinte ancienne. Rapprochez-vous, améliorez la lumière et ré-enregistrez. |
 | Les notifications ne partent pas | Vérifiez le forfait Blaze, le déploiement des fonctions et l'autorisation notifications Android. |
 | `flutter pub get` échoue | Vérifiez la version de Flutter/Dart et la connexion réseau. |
 

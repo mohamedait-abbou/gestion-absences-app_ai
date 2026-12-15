@@ -23,7 +23,15 @@ admin.initializeApp({
 const auth = admin.auth();
 const db = admin.firestore();
 
-const MOT_DE_PASSE = "Test1234";
+const MOT_DE_PASSE = process.env.MOT_DE_PASSE;
+if (!MOT_DE_PASSE || MOT_DE_PASSE.length < 8) {
+  console.error(
+    "Définissez un mot de passe de test via la variable d'environnement MOT_DE_PASSE " +
+      "(8 caractères minimum), par exemple :\n" +
+      "  MOT_DE_PASSE='un-mot-de-passe-de-test' node creer-donnees-test.js"
+  );
+  process.exit(1);
+}
 
 async function compte(email, prenom, nom, role, groupeId = null) {
   let uid;

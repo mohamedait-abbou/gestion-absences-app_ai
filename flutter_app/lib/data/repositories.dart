@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
+import '../ia/parametres_ia.dart';
 import '../models/models.dart';
 
 /// ----------------------------- Auth (C-01/C-02/C-03)
@@ -19,11 +20,16 @@ class AuthRepository {
   Stream<User?> get authState => auth.authStateChanges();
 
   Future<AppUser> login(String email, String motDePasse) async {
-    await auth.signInWithEmailAndPassword(email: email.trim(), password: motDePasse);
+    await auth.signInWithEmailAndPassword(
+      email: email.trim(),
+      password: motDePasse,
+    );
     final user = await currentUserProfile();
     if (user == null) {
       await auth.signOut();
-      throw Exception("Ce compte n'a pas de profil. Contactez l'administrateur.");
+      throw Exception(
+        "Ce compte n'a pas de profil. Contactez l'administrateur.",
+      );
     }
     await enregistrerJetonFcm();
     return user;
@@ -79,11 +85,17 @@ class AuthRepository {
     try {
       secondaire = Firebase.app('creation-comptes');
     } catch (_) {
-      secondaire = await Firebase.initializeApp(name: 'creation-comptes', options: primaire.options);
+      secondaire = await Firebase.initializeApp(
+        name: 'creation-comptes',
+        options: primaire.options,
+      );
     }
     final auth2 = FirebaseAuth.instanceFor(app: secondaire);
     try {
-      final cred = await auth2.createUserWithEmailAndPassword(email: email.trim(), password: motDePasse);
+      final cred = await auth2.createUserWithEmailAndPassword(
+        email: email.trim(),
+        password: motDePasse,
+      );
       final uid = cred.user?.uid;
       if (uid == null) throw Exception('Création du compte impossible');
       return uid;
@@ -121,7 +133,14 @@ class UserRepository {
     String? groupeId,
   }) async {
     final uid = await authRepo.creerCompteAuth(email, motDePasse);
-    final user = AppUser(id: uid, nom: nom.trim(), prenom: prenom.trim(), email: email.trim(), role: role, groupeId: groupeId);
+    final user = AppUser(
+      id: uid,
+      nom: nom.trim(),
+      prenom: prenom.trim(),
+      email: email.trim(),
+      role: role,
+      groupeId: groupeId,
+    );
     await db.collection('users').doc(uid).set(user.toMap());
     return uid;
   }
@@ -150,16 +169,28 @@ class UserRepository {
 
   /// Crée plusieurs comptes (import CSV). Renvoie (réussis, erreurs).
   Future<(int, List<String>)> importerCsv(String contenu) async {
-    final lignes = contenu.split(RegExp(r'\r?\n')).where((l) => l.trim().isNotEmpty).toList();
+    final lignes = contenu
+        .split(RegExp(r'\r?\n'))
+        .where((l) => l.trim().isNotEmpty)
+        .toList();
     if (lignes.isEmpty) return (0, <String>['Fichier vide']);
     // détecter entête
-    final start = lignes.first.toLowerCase().contains('nom') && lignes.first.toLowerCase().contains('email') ? 1 : 0;
+    final start =
+        lignes.first.toLowerCase().contains('nom') &&
+            lignes.first.toLowerCase().contains('email')
+        ? 1
+        : 0;
     int ok = 0;
     final erreurs = <String>[];
     for (var i = start; i < lignes.length; i++) {
-      final parts = lignes[i].split(RegExp(r'[;,]')).map((e) => e.trim()).toList();
+      final parts = lignes[i]
+          .split(RegExp(r'[;,]'))
+          .map((e) => e.trim())
+          .toList();
       if (parts.length < 5) {
-        erreurs.add('Ligne ${i + 1}: format invalide (nom;prenom;email;role;motDePasse;groupeId)');
+        erreurs.add(
+          'Ligne ${i + 1}: format invalide (nom;prenom;email;role;motDePasse;groupeId)',
+        );
         continue;
       }
       final nom = parts[0];
@@ -167,9 +198,18 @@ class UserRepository {
       final email = parts[2];
       final role = roleFromString(parts[3].toUpperCase());
       final mdp = parts[4];
-      final groupeId = parts.length > 5 && parts[5].isNotEmpty ? parts[5] : null;
+      final groupeId = parts.length > 5 && parts[5].isNotEmpty
+          ? parts[5]
+          : null;
       try {
-        await creer(nom: nom, prenom: prenom, email: email, motDePasse: mdp, role: role, groupeId: groupeId);
+        await creer(
+          nom: nom,
+          prenom: prenom,
+          email: email,
+          motDePasse: mdp,
+          role: role,
+          groupeId: groupeId,
+        );
         ok++;
       } catch (e) {
         erreurs.add('Ligne ${i + 1} ($email): $e');
@@ -185,11 +225,23 @@ class ReferentielRepository {
   ReferentielRepository(this.db);
 
   // Groupes
-  Stream<List<Groupe>> observerGroupes() => db.collection('groupes').orderBy('nom').snapshots().map(
-      (s) => s.docs.map((d) => Groupe.fromMap(d.id, d.data())).toList());
+  Stream<List<Groupe>> observerGroupes() => db
+      .collection('groupes')
+      .orderBy('nom')
+      .snapshots()
+      .map((s) => s.docs.map((d) => Groupe.fromMap(d.id, d.data())).toList());
 
-  Future<void> enregistrerGroupe({String? id, required String nom, required String filiere, required String niveau}) async {
-    final data = {'nom': nom.trim(), 'filiere': filiere.trim(), 'niveau': niveau.trim()};
+  Future<void> enregistrerGroupe({
+    String? id,
+    required String nom,
+    required String filiere,
+    required String niveau,
+  }) async {
+    final data = {
+      'nom': nom.trim(),
+      'filiere': filiere.trim(),
+      'niveau': niveau.trim(),
+    };
     if (id == null) {
       await db.collection('groupes').add(data);
     } else {
@@ -197,22 +249,35 @@ class ReferentielRepository {
     }
   }
 
-  Future<void> supprimerGroupe(String id) => db.collection('groupes').doc(id).delete();
+  Future<void> supprimerGroupe(String id) =>
+      db.collection('groupes').doc(id).delete();
 
   // Matieres
-  Stream<List<Matiere>> observerMatieres() => db.collection('matieres').orderBy('nom').snapshots().map(
-      (s) => s.docs.map((d) => Matiere.fromMap(d.id, d.data())).toList());
+  Stream<List<Matiere>> observerMatieres() => db
+      .collection('matieres')
+      .orderBy('nom')
+      .snapshots()
+      .map((s) => s.docs.map((d) => Matiere.fromMap(d.id, d.data())).toList());
 
-  Future<void> enregistrerMatiere({String? id, required String nom, String? profId, required List<String> groupeIds}) async {
+  Future<void> enregistrerMatiere({
+    String? id,
+    required String nom,
+    String? profId,
+    required List<String> groupeIds,
+  }) async {
     final data = {'nom': nom.trim(), 'profId': profId, 'groupeIds': groupeIds};
     if (id == null) {
       await db.collection('matieres').add(data);
     } else {
-      await db.collection('matieres').doc(id).set(data, SetOptions(merge: true));
+      await db
+          .collection('matieres')
+          .doc(id)
+          .set(data, SetOptions(merge: true));
     }
   }
 
-  Future<void> supprimerMatiere(String id) => db.collection('matieres').doc(id).delete();
+  Future<void> supprimerMatiere(String id) =>
+      db.collection('matieres').doc(id).delete();
 }
 
 /// ----------------------------- Séances (A-04)
@@ -226,18 +291,24 @@ class SeanceRepository {
       .collection('seances')
       .where('date', isEqualTo: date)
       .snapshots()
-      .map((s) => s.docs.map((d) => Seance.fromMap(d.id, d.data())).toList()
-        ..sort((a, b) => a.heureDebut.compareTo(b.heureDebut)));
+      .map(
+        (s) =>
+            s.docs.map((d) => Seance.fromMap(d.id, d.data())).toList()
+              ..sort((a, b) => a.heureDebut.compareTo(b.heureDebut)),
+      );
 
   Stream<List<Seance>> observerPourProf(String profId, String date) => db
       .collection('seances')
       .where('profId', isEqualTo: profId)
       .snapshots()
-      .map((s) => s.docs
-          .map((d) => Seance.fromMap(d.id, d.data()))
-          .where((seance) => seance.date == date)
-          .toList()
-        ..sort((a, b) => a.heureDebut.compareTo(b.heureDebut)));
+      .map(
+        (s) =>
+            s.docs
+                .map((d) => Seance.fromMap(d.id, d.data()))
+                .where((seance) => seance.date == date)
+                .toList()
+              ..sort((a, b) => a.heureDebut.compareTo(b.heureDebut)),
+      );
 
   Future<Seance?> getById(String id) async {
     final d = await db.collection('seances').doc(id).get();
@@ -246,7 +317,10 @@ class SeanceRepository {
   }
 
   Future<List<Seance>> getPourProf(String profId, String date) async {
-    final s = await db.collection('seances').where('profId', isEqualTo: profId).get();
+    final s = await db
+        .collection('seances')
+        .where('profId', isEqualTo: profId)
+        .get();
     return (s.docs
         .map((d) => Seance.fromMap(d.id, d.data()))
         .where((seance) => seance.date == date)
@@ -317,7 +391,8 @@ class SeanceRepository {
     await batch.commit();
   }
 
-  Future<void> supprimer(String id) => db.collection('seances').doc(id).delete();
+  Future<void> supprimer(String id) =>
+      db.collection('seances').doc(id).delete();
 }
 
 /// ----------------------------- Absences (P-02/P-04, E-01)
@@ -325,33 +400,45 @@ class AbsenceRepository {
   final FirebaseFirestore db;
   AbsenceRepository(this.db);
 
-  static List<Absence> _trierParDateDesc(List<Absence> list) => list
-    ..sort((a, b) {
-      final parDate = b.date.compareTo(a.date);
-      return parDate != 0 ? parDate : b.heureDebut.compareTo(a.heureDebut);
-    });
+  static List<Absence> _trierParDateDesc(List<Absence> list) =>
+      list..sort((a, b) {
+        final parDate = b.date.compareTo(a.date);
+        return parDate != 0 ? parDate : b.heureDebut.compareTo(a.heureDebut);
+      });
 
   Stream<List<Absence>> observerPourEtudiant(String etudiantId) => db
       .collection('absences')
       .where('etudiantId', isEqualTo: etudiantId)
       .snapshots()
-      .map((s) => _trierParDateDesc(s.docs.map((d) => Absence.fromMap(d.id, d.data())).toList()));
+      .map(
+        (s) => _trierParDateDesc(
+          s.docs.map((d) => Absence.fromMap(d.id, d.data())).toList(),
+        ),
+      );
 
   /// Absences d'un professeur (historique). Filtre simple : aucun index composite.
   Stream<List<Absence>> observerPourProf(String profId) => db
       .collection('absences')
       .where('profId', isEqualTo: profId)
       .snapshots()
-      .map((s) => _trierParDateDesc(s.docs.map((d) => Absence.fromMap(d.id, d.data())).toList()));
+      .map(
+        (s) => _trierParDateDesc(
+          s.docs.map((d) => Absence.fromMap(d.id, d.data())).toList(),
+        ),
+      );
 
   /// Absences d'une séance. Le filtre `profId` est requis par les règles de
   /// sécurité quand l'appel est fait par un professeur (sinon permission denied).
   Stream<List<Absence>> observerPourSeance(String seanceId, {String? profId}) {
-    var query = db.collection('absences').where('seanceId', isEqualTo: seanceId);
+    var query = db
+        .collection('absences')
+        .where('seanceId', isEqualTo: seanceId);
     if (profId != null && profId.isNotEmpty) {
       query = query.where('profId', isEqualTo: profId);
     }
-    return query.snapshots().map((s) => s.docs.map((d) => Absence.fromMap(d.id, d.data())).toList());
+    return query.snapshots().map(
+      (s) => s.docs.map((d) => Absence.fromMap(d.id, d.data())).toList(),
+    );
   }
 
   Stream<List<Absence>> observerToutes() => db
@@ -361,8 +448,13 @@ class AbsenceRepository {
       .map((s) => s.docs.map((d) => Absence.fromMap(d.id, d.data())).toList());
 
   Future<List<Absence>> getPourEtudiant(String etudiantId) async {
-    final s = await db.collection('absences').where('etudiantId', isEqualTo: etudiantId).get();
-    return _trierParDateDesc(s.docs.map((d) => Absence.fromMap(d.id, d.data())).toList());
+    final s = await db
+        .collection('absences')
+        .where('etudiantId', isEqualTo: etudiantId)
+        .get();
+    return _trierParDateDesc(
+      s.docs.map((d) => Absence.fromMap(d.id, d.data())).toList(),
+    );
   }
 
   /// Enregistre l'appel validé : une ligne par absent. Les étudiants présents ne sont pas stockés.
@@ -405,8 +497,13 @@ class AbsenceRepository {
     await batch.commit();
   }
 
-  Future<void> marquerJustifiee(String absenceId, {bool justifie = true}) async {
-    await db.collection('absences').doc(absenceId).update({'statut': justifie ? 'JUSTIFIE' : 'ABSENT'});
+  Future<void> marquerJustifiee(
+    String absenceId, {
+    bool justifie = true,
+  }) async {
+    await db.collection('absences').doc(absenceId).update({
+      'statut': justifie ? 'JUSTIFIE' : 'ABSENT',
+    });
   }
 }
 
@@ -423,13 +520,21 @@ class ReclamationRepository {
       .collection('reclamations')
       .where('etudiantId', isEqualTo: etudiantId)
       .snapshots()
-      .map((s) => _trierParDateDesc(s.docs.map((d) => Reclamation.fromMap(d.id, d.data())).toList()));
+      .map(
+        (s) => _trierParDateDesc(
+          s.docs.map((d) => Reclamation.fromMap(d.id, d.data())).toList(),
+        ),
+      );
 
   Stream<List<Reclamation>> observerPourProf(String profId) => db
       .collection('reclamations')
       .where('profId', isEqualTo: profId)
       .snapshots()
-      .map((s) => _trierParDateDesc(s.docs.map((d) => Reclamation.fromMap(d.id, d.data())).toList()));
+      .map(
+        (s) => _trierParDateDesc(
+          s.docs.map((d) => Reclamation.fromMap(d.id, d.data())).toList(),
+        ),
+      );
 
   Future<void> creer({
     required Absence absence,
@@ -439,7 +544,9 @@ class ReclamationRepository {
   }) async {
     String? url;
     if (justificatif != null) {
-      final ref = storage.ref().child('justificatifs/${absence.etudiantId}/${absence.id}.jpg');
+      final ref = storage.ref().child(
+        'justificatifs/${absence.etudiantId}/${absence.id}.jpg',
+      );
       await ref.putFile(justificatif);
       url = await ref.getDownloadURL();
     }
@@ -467,10 +574,14 @@ class ReclamationRepository {
     final batch = db.batch();
     batch.update(db.collection('reclamations').doc(reclamation.id), {
       'statut': accepter ? 'ACCEPTEE' : 'REFUSEE',
-      'reponseProf': (commentaire != null && commentaire.trim().isNotEmpty) ? commentaire.trim() : null,
+      'reponseProf': (commentaire != null && commentaire.trim().isNotEmpty)
+          ? commentaire.trim()
+          : null,
     });
     if (accepter && reclamation.absenceId.isNotEmpty) {
-      batch.update(db.collection('absences').doc(reclamation.absenceId), {'statut': 'JUSTIFIE'});
+      batch.update(db.collection('absences').doc(reclamation.absenceId), {
+        'statut': 'JUSTIFIE',
+      });
     }
     await batch.commit();
   }
@@ -487,25 +598,51 @@ class FaceRepository {
   /// rangé dans un petit objet `{ v: [...] }`, exactement comme la version Kotlin
   /// (voir app/.../FaceRepository.kt) pour rester compatible avec les données
   /// déjà présentes.
-  Future<void> enregistrerVisage(String userId, List<List<double>> embeddings) async {
-    final ref = db.collection('users').doc(userId).collection('prive').doc('visage');
+  Future<void> enregistrerVisage(
+    String userId,
+    List<List<double>> embeddings,
+  ) async {
+    final ref = db
+        .collection('users')
+        .doc(userId)
+        .collection('prive')
+        .doc('visage');
     final batch = db.batch();
     batch.set(ref, {
       'embeddings': embeddings
-          .map((vecteur) => {'v': vecteur.map((v) => (v as num).toDouble()).toList()})
+          .map(
+            (vecteur) => {
+              'v': vecteur.map((v) => (v as num).toDouble()).toList(),
+            },
+          )
           .toList(),
       'dimension': embeddings.isEmpty ? 0 : embeddings.first.length,
+      'version': ParametresIA.versionVisage,
       'date': FieldValue.serverTimestamp(),
       'consentement': true,
     });
-    batch.update(db.collection('users').doc(userId), {'visageEnregistre': true});
+    batch.update(db.collection('users').doc(userId), {
+      'visageEnregistre': true,
+      'visageVersion': ParametresIA.versionVisage,
+    });
     await batch.commit();
   }
 
   Future<List<List<double>>> getEmbeddings(String userId) async {
-    final d = await db.collection('users').doc(userId).collection('prive').doc('visage').get();
+    final d = await db
+        .collection('users')
+        .doc(userId)
+        .collection('prive')
+        .doc('visage')
+        .get();
     if (!d.exists || d.data() == null) return [];
-    final raw = d.data()!['embeddings'];
+    final data = d.data()!;
+    // Les embeddings de version 1 ont été calculés sans alignement des yeux :
+    // ils ne sont pas fiables. On les ignore pour éviter les faux positifs ;
+    // l'admin doit ré-enregistrer le visage.
+    final version = (data['version'] as num?)?.toInt() ?? 0;
+    if (version < ParametresIA.versionVisage) return [];
+    final raw = data['embeddings'];
     if (raw is! List) return [];
     return raw
         .map<List<double>>((v) {
@@ -520,7 +657,9 @@ class FaceRepository {
   }
 
   /// Récupère la galerie {etudiantId -> vecteurs} pour une liste d'étudiants.
-  Future<Map<String, List<List<double>>>> galeriePourEtudiants(List<String> ids) async {
+  Future<Map<String, List<List<double>>>> galeriePourEtudiants(
+    List<String> ids,
+  ) async {
     final res = <String, List<List<double>>>{};
     for (final id in ids) {
       final e = await getEmbeddings(id);

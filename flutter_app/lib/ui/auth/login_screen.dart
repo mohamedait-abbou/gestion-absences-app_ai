@@ -93,7 +93,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 24),
                 const Text(
-                  'Comptes démo : admin@ecole.ma / prof.java@ecole.ma / etudiant1@ecole.ma\nMot de passe : Test1234',
+                  'Les comptes sont créés par l\'administrateur. Contactez-le si vous n\'avez pas d\'identifiants.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12, color: Colors.grey),
                 ),

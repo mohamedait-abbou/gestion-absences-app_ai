@@ -14,10 +14,12 @@ class EnregistrementVisageScreen extends StatefulWidget {
   final AppUser user;
   const EnregistrementVisageScreen({super.key, required this.user});
   @override
-  State<EnregistrementVisageScreen> createState() => _EnregistrementVisageScreenState();
+  State<EnregistrementVisageScreen> createState() =>
+      _EnregistrementVisageScreenState();
 }
 
-class _EnregistrementVisageScreenState extends State<EnregistrementVisageScreen> {
+class _EnregistrementVisageScreenState
+    extends State<EnregistrementVisageScreen> {
   final _picker = ImagePicker();
   final _service = FaceRecognitionService();
   final List<File> _photos = [];
@@ -40,7 +42,8 @@ class _EnregistrementVisageScreenState extends State<EnregistrementVisageScreen>
       if (!mounted || files == null || files.isEmpty) return;
       setState(() {
         for (final f in files) {
-          if (_photos.length < ParametresIA.photosMax) _photos.add(File(f.path));
+          if (_photos.length < ParametresIA.photosMax)
+            _photos.add(File(f.path));
         }
       });
     } catch (_) {
@@ -70,22 +73,38 @@ class _EnregistrementVisageScreenState extends State<EnregistrementVisageScreen>
       imageQuality: 85,
     );
     if (x == null) return;
-    setState(() { _photos.add(File(x.path)); _erreur = null; });
+    setState(() {
+      _photos.add(File(x.path));
+      _erreur = null;
+    });
   }
 
   Future<void> _enregistrer() async {
     if (_photos.length < ParametresIA.photosMin) {
-      setState(() => _erreur = 'Ajoutez au moins ${ParametresIA.photosMin} photos (visage bien éclairé, face caméra).');
+      setState(
+        () => _erreur =
+            'Ajoutez au moins ${ParametresIA.photosMin} photos : visage de face, '
+            'yeux visibles, visage occupant au moins 20 % de la largeur.',
+      );
       return;
     }
-    setState(() { _busy = true; _erreur = null; _info = null; });
+    setState(() {
+      _busy = true;
+      _erreur = null;
+      _info = null;
+    });
     try {
       final errModel = await _service.verifierModele();
-      if (errModel != null) { setState(() => _erreur = errModel); return; }
+      if (errModel != null) {
+        setState(() => _erreur = errModel);
+        return;
+      }
 
       final embeddings = <List<double>>[];
       for (var i = 0; i < _photos.length; i++) {
-        setState(() => _info = 'Analyse de la photo ${i + 1}/${_photos.length}...');
+        setState(
+          () => _info = 'Analyse de la photo ${i + 1}/${_photos.length}...',
+        );
         final res = await _service.embeddingsEnregistrement(_photos[i]);
         if (!res.ok) {
           setState(() => _erreur = 'Photo ${i + 1}: ${res.erreur}');
@@ -106,7 +125,9 @@ class _EnregistrementVisageScreenState extends State<EnregistrementVisageScreen>
         } catch (_) {}
       }
       _photos.clear();
-      messenger.showSnackBar(const SnackBar(content: Text('Visage enregistré.')));
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Visage enregistré et aligné.')),
+      );
       navigator.pop();
     } catch (e) {
       setState(() => _erreur = 'Erreur: $e');
@@ -125,29 +146,72 @@ class _EnregistrementVisageScreenState extends State<EnregistrementVisageScreen>
         children: [
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: CircleAvatar(child: Text((u.prenom.isNotEmpty ? u.prenom[0] : '?').toUpperCase())),
+            leading: CircleAvatar(
+              child: Text(
+                (u.prenom.isNotEmpty ? u.prenom[0] : '?').toUpperCase(),
+              ),
+            ),
             title: Text(u.nomComplet.isEmpty ? u.email : u.nomComplet),
-            subtitle: Text('Ajoutez ${ParametresIA.photosMin}-${ParametresIA.photosMax} photos (face, bonne lumière).'),
+            subtitle: Text(
+              'Ajoutez ${ParametresIA.photosMin}-${ParametresIA.photosMax} photos de face, '
+              'yeux visibles, bonne lumière.',
+            ),
           ),
+          if (u.visageEnregistre &&
+              u.visageVersion < ParametresIA.versionVisage) ...[
+            const SizedBox(height: 4),
+            const Text(
+              'Ce visage a été enregistré avec l\'ancienne méthode (sans alignement des yeux). '
+              'Ré-enregistrez-le pour que la reconnaissance fonctionne.',
+              style: TextStyle(color: Colors.orange),
+            ),
+          ],
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
               for (var i = 0; i < _photos.length; i++)
-                Stack(children: [
-                  ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(_photos[i], width: 96, height: 96, fit: BoxFit.cover, cacheWidth: 192, cacheHeight: 192)),
-                  Positioned(
-                    right: 0, top: 0,
-                    child: InkWell(
-                      onTap: _busy ? null : () => setState(() => _photos.removeAt(i)),
-                      child: Container(decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle), padding: const EdgeInsets.all(2), child: const Icon(Icons.close, color: Colors.white, size: 16)),
+                Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.file(
+                        _photos[i],
+                        width: 96,
+                        height: 96,
+                        fit: BoxFit.cover,
+                        cacheWidth: 192,
+                        cacheHeight: 192,
+                      ),
                     ),
-                  ),
-                ]),
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      child: InkWell(
+                        onTap: _busy
+                            ? null
+                            : () => setState(() => _photos.removeAt(i)),
+                        child: Container(
+                          decoration: const BoxDecoration(
+                            color: Colors.black54,
+                            shape: BoxShape.circle,
+                          ),
+                          padding: const EdgeInsets.all(2),
+                          child: const Icon(
+                            Icons.close,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               if (_photos.length < ParametresIA.photosMax)
                 SizedBox(
-                  width: 96, height: 96,
+                  width: 96,
+                  height: 96,
                   child: OutlinedButton(
                     onPressed: _busy ? null : () => _showPickSource(),
                     child: const Icon(Icons.add_a_photo),
@@ -156,21 +220,47 @@ class _EnregistrementVisageScreenState extends State<EnregistrementVisageScreen>
             ],
           ),
           const SizedBox(height: 16),
-          Row(children: [
-            OutlinedButton.icon(onPressed: _busy ? null : () => _ajouterPhoto(ImageSource.camera), icon: const Icon(Icons.camera_alt), label: const Text('Caméra')),
-            const SizedBox(width: 8),
-            OutlinedButton.icon(onPressed: _busy ? null : () => _ajouterPhoto(ImageSource.gallery), icon: const Icon(Icons.photo), label: const Text('Galerie')),
-          ]),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => _ajouterPhoto(ImageSource.camera),
+                icon: const Icon(Icons.camera_alt),
+                label: const Text('Caméra'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => _ajouterPhoto(ImageSource.gallery),
+                icon: const Icon(Icons.photo),
+                label: const Text('Galerie'),
+              ),
+            ],
+          ),
           const SizedBox(height: 12),
           if (_info != null) Text(_info!),
           if (_erreur != null) ErreurTexte(_erreur!),
           const SizedBox(height: 12),
           FilledButton.icon(
             onPressed: _busy ? null : _enregistrer,
-            icon: _busy ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.save),
+            icon: _busy
+                ? const SizedBox(
+                    height: 18,
+                    width: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.save),
             label: Text(_busy ? 'Analyse...' : 'Enregistrer le visage'),
           ),
           const SizedBox(height: 12),
+          const Text(
+            'L\'IA aligne les deux yeux avant de calculer l\'empreinte (gabarit ArcFace). '
+            'C\'est cet alignement qui rend la comparaison fiable.',
+            style: TextStyle(fontSize: 12, color: Colors.grey),
+          ),
+          const SizedBox(height: 8),
           const Text(
             'Confidentialité : les photos restent uniquement sur ce téléphone (cache privé de l\'application) '
             'et sont supprimées après l\'analyse. Seuls les vecteurs du visage sont envoyés à Firestore '
@@ -183,9 +273,30 @@ class _EnregistrementVisageScreenState extends State<EnregistrementVisageScreen>
   }
 
   void _showPickSource() {
-    showModalBottomSheet(context: context, builder: (c) => SafeArea(child: Wrap(children: [
-      ListTile(leading: const Icon(Icons.camera_alt), title: const Text('Caméra'), onTap: () { Navigator.pop(c); _ajouterPhoto(ImageSource.camera); }),
-      ListTile(leading: const Icon(Icons.photo), title: const Text('Galerie'), onTap: () { Navigator.pop(c); _ajouterPhoto(ImageSource.gallery); }),
-    ])));
+    showModalBottomSheet(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt),
+              title: const Text('Caméra'),
+              onTap: () {
+                Navigator.pop(c);
+                _ajouterPhoto(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo),
+              title: const Text('Galerie'),
+              onTap: () {
+                Navigator.pop(c);
+                _ajouterPhoto(ImageSource.gallery);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

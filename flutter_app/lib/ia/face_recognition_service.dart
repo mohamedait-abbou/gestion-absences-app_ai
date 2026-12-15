@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' show Rect;
+import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 
 import '../models/models.dart';
 import '../models/resultat_appel.dart';
+import 'face_aligner.dart';
 import 'face_embedder.dart';
 import 'face_matcher.dart';
 import 'parametres_ia.dart';
@@ -19,28 +20,29 @@ class ResultatPhoto {
   final List<List<double>> embeddings;
   final String? erreur;
   const ResultatPhoto.ok(this.recadrage, this.embeddings) : erreur = null;
-  const ResultatPhoto.err(this.erreur) : recadrage = null, embeddings = const [];
+  const ResultatPhoto.err(this.erreur)
+    : recadrage = null,
+      embeddings = const [];
   bool get ok => erreur == null;
 }
 
 /// Moteur IA (détection ML Kit + embedding TFLite + matching cosinus).
 class FaceRecognitionService {
   final FaceEmbedder _embedder = FaceEmbedder();
-  FaceDetector? _detectorFast;
-  FaceDetector? _detectorAccurate;
+  FaceDetector? _detector;
   bool _loaded = false;
 
   Future<void> _ensureLoaded() async {
     if (_loaded) return;
     await _embedder.charger();
-    _detectorFast = FaceDetector(options: FaceDetectorOptions(
-      performanceMode: FaceDetectorMode.fast,
-      minFaceSize: ParametresIA.tailleMinVisage,
-    ));
-    _detectorAccurate = FaceDetector(options: FaceDetectorOptions(
-      performanceMode: FaceDetectorMode.accurate,
-      minFaceSize: 0.15,
-    ));
+    // Mode précis : l'alignement des yeux dépend de landmarks fiables.
+    _detector = FaceDetector(
+      options: FaceDetectorOptions(
+        performanceMode: FaceDetectorMode.accurate,
+        minFaceSize: ParametresIA.tailleMinVisage,
+        enableLandmarks: true,
+      ),
+    );
     _loaded = true;
   }
 
@@ -68,14 +70,46 @@ class FaceRecognitionService {
       final oriented = preparee.$2;
 
       final input = InputImage.fromFilePath(temporaire.path);
-      final faces = await _detectorAccurate!.processImage(input);
+      final faces = await _detector!.processImage(input);
       if (faces.isEmpty) {
-        return const ResultatPhoto.err('Aucun visage détecté. Rapprochez-vous et améliorez l\'éclairage.');
+        return const ResultatPhoto.err(
+          'Aucun visage détecté. Rapprochez-vous et améliorez l\'éclairage.',
+        );
       }
       if (faces.length > 1) {
-        return const ResultatPhoto.err('Plusieurs visages détectés : un seul étudiant doit être dans le cadre.');
+        return const ResultatPhoto.err(
+          'Plusieurs visages détectés : un seul étudiant doit être dans le cadre.',
+        );
       }
-      final crop = _recadrer(oriented, faces.first.boundingBox, _embedder.tailleEntree);
+      final visage = faces.first;
+      final largeurMin =
+          oriented.width * ParametresIA.tailleMinVisageEnregistrement;
+      if (visage.boundingBox.width < largeurMin) {
+        return const ResultatPhoto.err(
+          'Visage trop petit sur la photo. Rapprochez-vous : le visage doit occuper au moins 20 % de la largeur.',
+        );
+      }
+      final yaw = visage.headEulerAngleY?.abs() ?? 0;
+      final roll = visage.headEulerAngleZ?.abs() ?? 0;
+      final pitch = visage.headEulerAngleX?.abs() ?? 0;
+      if (yaw > ParametresIA.angleMaxYaw ||
+          roll > ParametresIA.angleMaxRoll ||
+          pitch > ParametresIA.angleMaxPitch) {
+        return const ResultatPhoto.err(
+          'Visage trop incliné ou de profil. Prenez une photo de face, les deux yeux visibles.',
+        );
+      }
+      final crop = _recadrerVisage(
+        oriented,
+        visage,
+        _embedder.tailleEntree,
+        exigerAlignement: true,
+      );
+      if (crop == null) {
+        return const ResultatPhoto.err(
+          'Impossible d\'aligner le visage : les deux yeux doivent être visibles et le visage de face.',
+        );
+      }
       final miroir = img.flipHorizontal(crop.clone());
       final e1 = _embedder.embedding(crop);
       final e2 = _embedder.embedding(miroir);
@@ -113,12 +147,54 @@ class FaceRecognitionService {
     }
 
     final tmp = await getTemporaryDirectory();
-    final fichier = File('${tmp.path}/visage_${DateTime.now().microsecondsSinceEpoch}.jpg');
-    await fichier.writeAsBytes(img.encodeJpg(decoded, quality: 88), flush: true);
+    final fichier = File(
+      '${tmp.path}/visage_${DateTime.now().microsecondsSinceEpoch}.jpg',
+    );
+    await fichier.writeAsBytes(
+      img.encodeJpg(decoded, quality: 88),
+      flush: true,
+    );
     return (fichier, decoded);
   }
 
-  img.Image _recadrer(img.Image source, Rect bb, int taille, {double marge = 0.15}) {
+  /// Recadre et aligne le visage sur le gabarit MobileFaceNet.
+  ///
+  /// Si les deux yeux sont détectés, on applique une rotation + mise à
+  /// l'échelle pour les placer aux positions canoniques. Sinon, on utilise un
+  /// recadrage rectangulaire de secours (vidéo uniquement).
+  img.Image? _recadrerVisage(
+    img.Image source,
+    Face face,
+    int taille, {
+    bool exigerAlignement = false,
+  }) {
+    final gauche = face.landmarks[FaceLandmarkType.leftEye];
+    final droit = face.landmarks[FaceLandmarkType.rightEye];
+    if (gauche != null && droit != null) {
+      final aligne = FaceAligner.aligner(
+        source: source,
+        oeilGauche: math.Point<double>(
+          gauche.position.x.toDouble(),
+          gauche.position.y.toDouble(),
+        ),
+        oeilDroit: math.Point<double>(
+          droit.position.x.toDouble(),
+          droit.position.y.toDouble(),
+        ),
+        taille: taille,
+      );
+      if (aligne != null) return aligne;
+    }
+    if (exigerAlignement) return null;
+    return _recadrerBoite(source, face.boundingBox, taille);
+  }
+
+  img.Image _recadrerBoite(
+    img.Image source,
+    Rect bb,
+    int taille, {
+    double marge = 0.15,
+  }) {
     final cote = (math.max(bb.width, bb.height) * (1 + 2 * marge)).round();
     final cx = bb.center.dx;
     final cy = bb.center.dy;
@@ -127,10 +203,22 @@ class FaceRecognitionService {
     var right = left + cote;
     var bottom = top + cote;
     // clamp
-    if (left < 0) { right -= left; left = 0; }
-    if (top < 0) { bottom -= top; top = 0; }
-    if (right > source.width) { left -= (right - source.width); right = source.width; }
-    if (bottom > source.height) { top -= (bottom - source.height); bottom = source.height; }
+    if (left < 0) {
+      right -= left;
+      left = 0;
+    }
+    if (top < 0) {
+      bottom -= top;
+      top = 0;
+    }
+    if (right > source.width) {
+      left -= (right - source.width);
+      right = source.width;
+    }
+    if (bottom > source.height) {
+      top -= (bottom - source.height);
+      bottom = source.height;
+    }
     left = left.clamp(0, source.width - 1);
     top = top.clamp(0, source.height - 1);
     right = right.clamp(left + 1, source.width);
@@ -138,7 +226,11 @@ class FaceRecognitionService {
     final w = right - left;
     final h = bottom - top;
     final crop = img.copyCrop(source, x: left, y: top, width: w, height: h);
-    return img.copyResizeCropSquare(crop, size: taille, interpolation: img.Interpolation.linear);
+    return img.copyResizeCropSquare(
+      crop,
+      size: taille,
+      interpolation: img.Interpolation.linear,
+    );
   }
 
   /// Analyse une vidéo : extrait des frames, détecte, embed, match.
@@ -156,7 +248,18 @@ class FaceRecognitionService {
     final inconnus = <_GroupeInconnu>[];
     var nbImages = 0;
 
-    final total = (ParametresIA.dureeVideoSecondes * ParametresIA.imagesParSeconde);
+    // Défensif : d'anciennes galeries peuvent contenir des vecteurs non
+    // normalisés. On normalise avant de comparer.
+    final galerieNormale = <String, List<List<double>>>{
+      for (final e in galerie.entries)
+        e.key: e.value.map(normaliser).toList(growable: false),
+    };
+    final total =
+        (ParametresIA.dureeVideoSecondes * ParametresIA.imagesParSeconde);
+    debugPrint(
+      '[IA] analyse: ${etudiantIds.length} étudiant(s), '
+      '${galerieNormale.length} galerie(s), $total frame(s)',
+    );
     for (var i = 0; i < total; i++) {
       final timeMs = (i * 1000 / ParametresIA.imagesParSeconde).round();
       final thumbPath = await VideoThumbnail.thumbnailFile(
@@ -175,48 +278,115 @@ class FaceRecognitionService {
       nbImages++;
       final bytes = await file.readAsBytes();
       final decoded = img.decodeImage(bytes);
-      if (decoded == null) { try { await file.delete(); } catch (_) {} progression?.call((i + 1) / total); continue; }
+      if (decoded == null) {
+        try {
+          await file.delete();
+        } catch (_) {}
+        progression?.call((i + 1) / total);
+        continue;
+      }
       final oriented = img.bakeOrientation(decoded);
 
       final input = InputImage.fromFilePath(thumbPath);
-      final faces = await _detectorFast!.processImage(input);
+      final faces = await _detector!.processImage(input);
       final minW = oriented.width * ParametresIA.tailleMinVisage;
       final filtered = faces.where((f) => f.boundingBox.width >= minW).toList();
 
       final recadrages = <img.Image>[];
       final vecteurs = <List<double>>[];
+      final taillesVisages = <int>[];
       for (final f in filtered) {
-        final crop = _recadrer(oriented, f.boundingBox, _embedder.tailleEntree);
+        final crop = _recadrerVisage(oriented, f, _embedder.tailleEntree);
+        if (crop == null) continue;
         recadrages.add(crop);
+        taillesVisages.add(f.boundingBox.width.toInt());
         vecteurs.add(_embedder.embedding(crop));
       }
 
-      final (retenus, meilleurs) = FaceMatcher.associer(vecteurs, galerie, ParametresIA.seuilSimilarite);
+      final (retenus, meilleurs) = FaceMatcher.associer(
+        vecteurs,
+        galerieNormale,
+        ParametresIA.seuilSimilarite,
+        marge: ParametresIA.margeSimilarite,
+      );
       for (var j = 0; j < vecteurs.length; j++) {
         final c = retenus[j];
         if (c != null) {
           imagesParEtudiant.putIfAbsent(c.etudiantId, () => <int>{}).add(i);
-          scoreMax[c.etudiantId] = math.max(scoreMax[c.etudiantId] ?? 0.0, c.score);
+          scoreMax[c.etudiantId] = math.max(
+            scoreMax[c.etudiantId] ?? 0.0,
+            c.score,
+          );
         } else {
-          _regrouperInconnu(inconnus, vecteurs[j], recadrages[j], filtered[j].boundingBox.width.toInt(), i, meilleurs[j]?.etudiantId);
+          _regrouperInconnu(
+            inconnus,
+            vecteurs[j],
+            recadrages[j],
+            taillesVisages[j],
+            i,
+            meilleurs[j]?.etudiantId,
+          );
         }
       }
 
-      try { await file.delete(); } catch (_) {}
+      if (kDebugMode && vecteurs.isNotEmpty) {
+        final details = <String>[];
+        for (var j = 0; j < vecteurs.length; j++) {
+          final m = meilleurs[j];
+          if (m == null) {
+            details.add('?');
+          } else {
+            final retenu = retenus[j] != null ? '✓' : '✗';
+            details.add(
+              '${m.etudiantId.substring(0, math.min(8, m.etudiantId.length))}'
+              '=${m.score.toStringAsFixed(2)}$retenu',
+            );
+          }
+        }
+        debugPrint(
+          '[IA] frame $i: ${vecteurs.length} visage(s) ${details.join(', ')}',
+        );
+      }
+
+      try {
+        await file.delete();
+      } catch (_) {}
       progression?.call((i + 1) / total);
     }
 
-    final presents = imagesParEtudiant.entries
-        .where((e) => e.value.length >= ParametresIA.imagesMinPresence)
-        .map((e) => EtudiantReconnu(etudiantId: e.key, nbImages: e.value.length, scoreMax: scoreMax[e.key] ?? 0.0))
-        .toList()
-      ..sort((a, b) => b.nbImages.compareTo(a.nbImages));
+    final presents =
+        imagesParEtudiant.entries
+            .where((e) => e.value.length >= ParametresIA.imagesMinPresence)
+            .map(
+              (e) => EtudiantReconnu(
+                etudiantId: e.key,
+                nbImages: e.value.length,
+                scoreMax: scoreMax[e.key] ?? 0.0,
+              ),
+            )
+            .toList()
+          ..sort((a, b) => b.nbImages.compareTo(a.nbImages));
     final idsPresents = presents.map((p) => p.etudiantId).toSet();
 
-    final visagesInconnus = inconnus
-        .where((g) => g.images.length >= ParametresIA.imagesMinInconnu)
-        .toList()
-      ..sort((a, b) => b.images.length.compareTo(a.images.length));
+    if (kDebugMode) {
+      final details = presents
+          .map(
+            (p) =>
+                '${p.etudiantId.substring(0, math.min(8, p.etudiantId.length))}'
+                '(${p.nbImages} img, max=${p.scoreMax.toStringAsFixed(2)})',
+          )
+          .join(', ');
+      debugPrint(
+        '[IA] terminé: $nbImages frame(s), ${presents.length} présent(s) [$details], '
+        '${inconnus.length} groupe(s) inconnu(s)',
+      );
+    }
+
+    final visagesInconnus =
+        inconnus
+            .where((g) => g.images.length >= ParametresIA.imagesMinInconnu)
+            .toList()
+          ..sort((a, b) => b.images.length.compareTo(a.images.length));
 
     final inconnusOut = <VisageInconnu>[];
     for (final g in visagesInconnus) {
@@ -224,16 +394,19 @@ class FaceRecognitionService {
       // suggestion = le plus fréquent parmi les meilleurs matchs sous le seuil
       String? suggestion;
       if (g.suggestions.isNotEmpty) {
-        final best = g.suggestions.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+        final best = g.suggestions.entries.toList()
+          ..sort((a, b) => b.value.compareTo(a.value));
         final cand = best.first.key;
         if (!idsPresents.contains(cand)) suggestion = cand;
       }
-      inconnusOut.add(VisageInconnu(
-        id: const Uuid().v4(),
-        recadragePng: png,
-        nbImages: g.images.length,
-        suggestionEtudiantId: suggestion,
-      ));
+      inconnusOut.add(
+        VisageInconnu(
+          id: const Uuid().v4(),
+          recadragePng: png,
+          nbImages: g.images.length,
+          suggestionEtudiantId: suggestion,
+        ),
+      );
     }
 
     return ResultatAppel(
@@ -246,12 +419,22 @@ class FaceRecognitionService {
     );
   }
 
-  void _regrouperInconnu(List<_GroupeInconnu> groupes, List<double> v, img.Image recadrage, int taille, int imageIndex, String? suggestion) {
+  void _regrouperInconnu(
+    List<_GroupeInconnu> groupes,
+    List<double> v,
+    img.Image recadrage,
+    int taille,
+    int imageIndex,
+    String? suggestion,
+  ) {
     _GroupeInconnu? proche;
     var bestSim = -1.0;
     for (final g in groupes) {
       final s = FaceMatcher.similarite(g.representant, v);
-      if (s > bestSim) { bestSim = s; proche = g; }
+      if (s > bestSim) {
+        bestSim = s;
+        proche = g;
+      }
     }
     final _GroupeInconnu g;
     if (proche != null && bestSim >= ParametresIA.seuilRegroupementInconnus) {
@@ -261,13 +444,18 @@ class FaceRecognitionService {
       groupes.add(g);
     }
     g.images.add(imageIndex);
-    if (suggestion != null) g.suggestions[suggestion] = (g.suggestions[suggestion] ?? 0) + 1;
-    if (taille > g.taille) { g.recadrage = recadrage; g.taille = taille; g.representant = v; }
+    if (suggestion != null) {
+      g.suggestions[suggestion] = (g.suggestions[suggestion] ?? 0) + 1;
+    }
+    if (taille > g.taille) {
+      g.recadrage = recadrage;
+      g.taille = taille;
+      g.representant = v;
+    }
   }
 
   Future<void> dispose() async {
-    await _detectorFast?.close();
-    await _detectorAccurate?.close();
+    await _detector?.close();
     _embedder.fermer();
   }
 }
