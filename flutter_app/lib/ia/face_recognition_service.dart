@@ -76,19 +76,22 @@ class FaceRecognitionService {
           'Aucun visage détecté. Rapprochez-vous et améliorez l\'éclairage.',
         );
       }
-      if (faces.length > 1) {
-        return const ResultatPhoto.err(
-          'Plusieurs visages détectés : un seul étudiant doit être dans le cadre.',
-        );
-      }
-      final visage = faces.first;
       final largeurMin =
           oriented.width * ParametresIA.tailleMinVisageEnregistrement;
-      if (visage.boundingBox.width < largeurMin) {
+      final grands = faces
+          .where((f) => f.boundingBox.width >= largeurMin)
+          .toList();
+      if (grands.isEmpty) {
         return const ResultatPhoto.err(
           'Visage trop petit sur la photo. Rapprochez-vous : le visage doit occuper au moins 20 % de la largeur.',
         );
       }
+      if (grands.length > 1) {
+        return const ResultatPhoto.err(
+          'Plusieurs visages détectés : un seul étudiant doit être dans le cadre.',
+        );
+      }
+      final visage = grands.first;
       final yaw = visage.headEulerAngleY?.abs() ?? 0;
       final roll = visage.headEulerAngleZ?.abs() ?? 0;
       final pitch = visage.headEulerAngleX?.abs() ?? 0;
