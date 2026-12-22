@@ -38,35 +38,49 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       'Statistiques',
     ];
     return Scaffold(
-      appBar: appBarAvecDeconnexion(context, 'Admin · ${titres[_index]}'),
+      appBar: appBarAvecDeconnexion(
+        context,
+        'Administration',
+        sousTitre: titres[_index],
+      ),
       body: pages[_index],
+      floatingActionButton: _index == 0
+          ? FloatingActionButton.extended(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const CompteEditScreen()),
+              ),
+              icon: const Icon(Icons.person_add_alt_1_rounded),
+              label: const Text('Nouveau compte'),
+            )
+          : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.people_outline),
-            selectedIcon: Icon(Icons.people),
+            icon: Icon(Icons.people_outline_rounded),
+            selectedIcon: Icon(Icons.people_rounded),
             label: 'Comptes',
           ),
           NavigationDestination(
             icon: Icon(Icons.class_outlined),
-            selectedIcon: Icon(Icons.class_),
+            selectedIcon: Icon(Icons.class_rounded),
             label: 'Groupes',
           ),
           NavigationDestination(
             icon: Icon(Icons.menu_book_outlined),
-            selectedIcon: Icon(Icons.menu_book),
+            selectedIcon: Icon(Icons.menu_book_rounded),
             label: 'Matières',
           ),
           NavigationDestination(
             icon: Icon(Icons.event_note_outlined),
-            selectedIcon: Icon(Icons.event_note),
+            selectedIcon: Icon(Icons.event_note_rounded),
             label: 'Séances',
           ),
           NavigationDestination(
             icon: Icon(Icons.bar_chart_outlined),
-            selectedIcon: Icon(Icons.bar_chart),
+            selectedIcon: Icon(Icons.bar_chart_rounded),
             label: 'Stats',
           ),
         ],
@@ -85,25 +99,45 @@ class _ComptesTabState extends State<_ComptesTab> {
   String _q = '';
   Role? _role;
   String? _groupeId;
+  final _recherche = TextEditingController();
+
+  @override
+  void dispose() {
+    _recherche.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
           child: Column(
             children: [
               TextField(
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  labelText: 'Rechercher (nom, email)',
+                controller: _recherche,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  hintText: 'Rechercher un nom ou un email',
+                  suffixIcon: _q.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Effacer',
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () {
+                            _recherche.clear();
+                            setState(() => _q = '');
+                          },
+                        ),
                   isDense: true,
                 ),
-                onChanged: (v) => setState(() => _q = v.toLowerCase().trim()),
+                onChanged: (v) =>
+                    setState(() => _q = v.toLowerCase().trim()),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
@@ -111,7 +145,10 @@ class _ComptesTabState extends State<_ComptesTab> {
                       value: _role,
                       isExpanded: true,
                       isDense: true,
-                      decoration: const InputDecoration(labelText: 'Rôle'),
+                      decoration: const InputDecoration(
+                        labelText: 'Rôle',
+                        isDense: true,
+                      ),
                       items: [
                         const DropdownMenuItem(
                           value: null,
@@ -127,7 +164,7 @@ class _ComptesTabState extends State<_ComptesTab> {
                       onChanged: (v) => setState(() => _role = v),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: StreamBuilder<List<Groupe>>(
                       stream: app.referentiel.observerGroupes(),
@@ -139,6 +176,7 @@ class _ComptesTabState extends State<_ComptesTab> {
                           isDense: true,
                           decoration: const InputDecoration(
                             labelText: 'Groupe',
+                            isDense: true,
                           ),
                           items: [
                             const DropdownMenuItem(
@@ -169,7 +207,9 @@ class _ComptesTabState extends State<_ComptesTab> {
           child: StreamBuilder<List<AppUser>>(
             stream: app.users.observerTous(),
             builder: (context, snap) {
-              if (snap.hasError) return ErreurTexte('Erreur: ${snap.error}');
+              if (snap.hasError) {
+                return Center(child: ErreurTexte('Erreur: ${snap.error}'));
+              }
               if (!snap.hasData) return const Chargement();
               var list = snap.data!;
               if (_q.isNotEmpty) {
@@ -181,83 +221,220 @@ class _ComptesTabState extends State<_ComptesTab> {
                     )
                     .toList();
               }
-              if (_role != null)
+              if (_role != null) {
                 list = list.where((u) => u.role == _role).toList();
-              if (_groupeId != null)
+              }
+              if (_groupeId != null) {
                 list = list.where((u) => u.groupeId == _groupeId).toList();
-              if (list.isEmpty) return const MessageVide('Aucun compte.');
+              }
+              if (list.isEmpty) {
+                return const MessageVide(
+                  'Aucun compte trouvé.',
+                  icon: Icons.person_search_outlined,
+                  sousTitre: 'Modifiez les filtres ou créez un nouveau compte.',
+                );
+              }
               return ListView.separated(
-                itemCount: list.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 96),
+                itemCount: list.length + 1,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
                 itemBuilder: (context, i) {
-                  final u = list[i];
-                  return ListTile(
-                    leading: CircleAvatar(
+                  if (i == 0) {
+                    final etudiants = list
+                        .where((u) => u.role == Role.etudiant)
+                        .length;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
                       child: Text(
-                        (u.prenom.isNotEmpty ? u.prenom[0] : '?').toUpperCase(),
+                        '${list.length} compte(s) · $etudiants étudiant(s)',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    title: Text(u.nomComplet.isEmpty ? u.email : u.nomComplet),
-                    subtitle: Text(
-                      '${roleLabel(u.role)} · ${u.email}'
-                      '${u.visageEnregistre ? (u.visageVersion >= ParametresIA.versionVisage ? ' · visage OK' : ' · visage à ré-enregistrer') : ''}',
-                    ),
-                    trailing: PopupMenuButton<String>(
-                      onSelected: (v) async {
-                        if (v == 'edit') {
-                          await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => CompteEditScreen(user: u),
-                            ),
-                          );
-                        } else if (v == 'visage') {
-                          await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  EnregistrementVisageScreen(user: u),
-                            ),
-                          );
-                        } else if (v == 'delete') {
-                          confirmer(
-                            context,
-                            titre: 'Supprimer le compte',
-                            message:
-                                'Supprimer ${u.nomComplet.isEmpty ? u.email : u.nomComplet} ?\n(Le compte Auth sera supprimé par la Cloud Function.)',
-                            onOk: () async {
-                              try {
-                                await app.users.supprimer(u.id);
-                              } catch (e) {
-                                if (context.mounted)
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text('Erreur: $e')),
-                                  );
-                              }
-                            },
-                          );
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        const PopupMenuItem(
-                          value: 'edit',
-                          child: Text('Modifier'),
+                    );
+                  }
+                  final u = list[i - 1];
+                  final couleurRole = switch (u.role) {
+                    Role.admin => scheme.tertiary,
+                    Role.prof => scheme.secondary,
+                    Role.etudiant => scheme.primary,
+                  };
+                  final initiale = (u.prenom.isNotEmpty
+                          ? u.prenom[0]
+                          : (u.nom.isNotEmpty ? u.nom[0] : '?'))
+                      .toUpperCase();
+                  final visageOk =
+                      u.visageEnregistre &&
+                      u.visageVersion >= ParametresIA.versionVisage;
+                  return Card(
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: couleurRole.withValues(alpha: 0.14),
+                        foregroundColor: couleurRole,
+                        child: Text(
+                          initiale,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
-                        if (u.role == Role.etudiant)
-                          const PopupMenuItem(
-                            value: 'visage',
-                            child: Text('Enregistrer le visage'),
+                      ),
+                      title: Text(
+                        u.nomComplet.isEmpty ? u.email : u.nomComplet,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              ChipStatut(
+                                roleLabel(u.role),
+                                couleur: couleurRole,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  u.email,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
                           ),
-                        const PopupMenuItem(
-                          value: 'delete',
-                          child: Text('Supprimer'),
+                          if (u.role == Role.etudiant) ...[
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Icon(
+                                  visageOk
+                                      ? Icons.verified_rounded
+                                      : Icons.face_retouching_natural,
+                                  size: 14,
+                                  color: visageOk
+                                      ? couleurSucces(context)
+                                      : u.visageEnregistre
+                                      ? couleurAlerte(context)
+                                      : scheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    !u.visageEnregistre
+                                        ? 'Visage non enregistré'
+                                        : visageOk
+                                        ? 'Visage à jour'
+                                        : 'Visage à ré-enregistrer',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: visageOk
+                                          ? couleurSucces(context)
+                                          : u.visageEnregistre
+                                          ? couleurAlerte(context)
+                                          : scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                      trailing: PopupMenuButton<String>(
+                        icon: const Icon(Icons.more_vert_rounded),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                      ],
-                    ),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => CompteEditScreen(user: u),
+                        onSelected: (v) async {
+                          if (v == 'edit') {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => CompteEditScreen(user: u),
+                              ),
+                            );
+                          } else if (v == 'visage') {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    EnregistrementVisageScreen(user: u),
+                              ),
+                            );
+                          } else if (v == 'delete') {
+                            confirmer(
+                              context,
+                              titre: 'Supprimer le compte',
+                              message:
+                                  'Supprimer ${u.nomComplet.isEmpty ? u.email : u.nomComplet} ?\n(Le compte Auth sera supprimé par la Cloud Function.)',
+                              destructif: true,
+                              onOk: () async {
+                                try {
+                                  await app.users.supprimer(u.id);
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text('Erreur: $e')),
+                                    );
+                                  }
+                                }
+                              },
+                            );
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(
+                            value: 'edit',
+                            child: Row(
+                              children: [
+                                Icon(Icons.edit_outlined, size: 18),
+                                SizedBox(width: 10),
+                                Text('Modifier'),
+                              ],
+                            ),
+                          ),
+                          if (u.role == Role.etudiant)
+                            const PopupMenuItem(
+                              value: 'visage',
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.face_retouching_natural,
+                                    size: 18,
+                                  ),
+                                  SizedBox(width: 10),
+                                  Text('Enregistrer le visage'),
+                                ],
+                              ),
+                            ),
+                          PopupMenuItem(
+                            value: 'delete',
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 18,
+                                  color: scheme.error,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  'Supprimer',
+                                  style: TextStyle(color: scheme.error),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => CompteEditScreen(user: u),
+                        ),
                       ),
                     ),
                   );
@@ -278,7 +455,7 @@ class AdminFab extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FloatingActionButton.extended(
     onPressed: onPressed,
-    icon: const Icon(Icons.add),
+    icon: const Icon(Icons.add_rounded),
     label: Text(label),
   );
 }

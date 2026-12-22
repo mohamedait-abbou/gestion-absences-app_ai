@@ -8,7 +8,7 @@ enum Role { admin, prof, etudiant }
 
 enum StatutAbsence { absent, justifie }
 
-enum ModeSaisie { manuel, ia }
+enum ModeSaisie { manuel, ia, vocal }
 
 enum StatutReclamation { enAttente, acceptee, refusee }
 
@@ -52,9 +52,38 @@ StatutAbsence statutAbsenceFromString(String? v) =>
 String statutAbsenceToString(StatutAbsence s) =>
     s == StatutAbsence.justifie ? 'JUSTIFIE' : 'ABSENT';
 
-ModeSaisie modeFromString(String? v) =>
-    v == 'IA' ? ModeSaisie.ia : ModeSaisie.manuel;
-String modeToString(ModeSaisie m) => m == ModeSaisie.ia ? 'IA' : 'MANUEL';
+ModeSaisie modeFromString(String? v) {
+  switch (v) {
+    case 'IA':
+      return ModeSaisie.ia;
+    case 'VOCAL':
+      return ModeSaisie.vocal;
+    default:
+      return ModeSaisie.manuel;
+  }
+}
+
+String modeToString(ModeSaisie m) {
+  switch (m) {
+    case ModeSaisie.ia:
+      return 'IA';
+    case ModeSaisie.vocal:
+      return 'VOCAL';
+    case ModeSaisie.manuel:
+      return 'MANUEL';
+  }
+}
+
+String modeLabel(ModeSaisie m) {
+  switch (m) {
+    case ModeSaisie.ia:
+      return 'IA';
+    case ModeSaisie.vocal:
+      return 'Voix';
+    case ModeSaisie.manuel:
+      return 'Manuel';
+  }
+}
 
 StatutReclamation statutReclamationFromString(String? v) {
   switch (v) {

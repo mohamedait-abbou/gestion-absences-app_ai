@@ -42,8 +42,9 @@ class _EnregistrementVisageScreenState
       if (!mounted || files == null || files.isEmpty) return;
       setState(() {
         for (final f in files) {
-          if (_photos.length < ParametresIA.photosMax)
+          if (_photos.length < ParametresIA.photosMax) {
             _photos.add(File(f.path));
+          }
         }
       });
     } catch (_) {
@@ -73,6 +74,7 @@ class _EnregistrementVisageScreenState
       imageQuality: 85,
     );
     if (x == null) return;
+    if (!mounted) return;
     setState(() {
       _photos.add(File(x.path));
       _erreur = null;
@@ -103,11 +105,11 @@ class _EnregistrementVisageScreenState
       final embeddings = <List<double>>[];
       for (var i = 0; i < _photos.length; i++) {
         setState(
-          () => _info = 'Analyse de la photo ${i + 1}/${_photos.length}...',
+          () => _info = 'Analyse de la photo ${i + 1}/${_photos.length}…',
         );
         final res = await _service.embeddingsEnregistrement(_photos[i]);
         if (!res.ok) {
-          setState(() => _erreur = 'Photo ${i + 1}: ${res.erreur}');
+          setState(() => _erreur = 'Photo ${i + 1} : ${res.erreur}');
           return;
         }
         embeddings.addAll(res.embeddings);
@@ -130,7 +132,7 @@ class _EnregistrementVisageScreenState
       );
       navigator.pop();
     } catch (e) {
-      setState(() => _erreur = 'Erreur: $e');
+      if (mounted) setState(() => _erreur = 'Erreur : $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -139,43 +141,80 @@ class _EnregistrementVisageScreenState
   @override
   Widget build(BuildContext context) {
     final u = widget.user;
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Enregistrer le visage')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: CircleAvatar(
-              child: Text(
-                (u.prenom.isNotEmpty ? u.prenom[0] : '?').toUpperCase(),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 24,
+                    backgroundColor: scheme.primaryContainer,
+                    foregroundColor: scheme.onPrimaryContainer,
+                    child: Text(
+                      (u.prenom.isNotEmpty ? u.prenom[0] : '?')
+                          .toUpperCase(),
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          u.nomComplet.isEmpty ? u.email : u.nomComplet,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Ajoutez ${ParametresIA.photosMin} à ${ParametresIA.photosMax} photos de face, '
+                          'yeux visibles, bonne lumière.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.3,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ),
-            title: Text(u.nomComplet.isEmpty ? u.email : u.nomComplet),
-            subtitle: Text(
-              'Ajoutez ${ParametresIA.photosMin}-${ParametresIA.photosMax} photos de face, '
-              'yeux visibles, bonne lumière.',
             ),
           ),
           if (u.visageEnregistre &&
               u.visageVersion < ParametresIA.versionVisage) ...[
-            const SizedBox(height: 4),
-            const Text(
+            const SizedBox(height: 12),
+            CarteInfo(
               'Ce visage a été enregistré avec l\'ancienne méthode (sans alignement des yeux). '
               'Ré-enregistrez-le pour que la reconnaissance fonctionne.',
-              style: TextStyle(color: Colors.orange),
+              icon: Icons.warning_amber_rounded,
+              couleur: couleurAlerte(context),
             ),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: 18),
+          SectionTitre(
+            'Photos (${_photos.length}/${ParametresIA.photosMax})',
+            icone: Icons.photo_camera_front_rounded,
+          ),
+          const SizedBox(height: 10),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: 10,
+            runSpacing: 10,
             children: [
               for (var i = 0; i < _photos.length; i++)
                 Stack(
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(14),
                       child: Image.file(
                         _photos[i],
                         width: 96,
@@ -186,22 +225,23 @@ class _EnregistrementVisageScreenState
                       ),
                     ),
                     Positioned(
-                      right: 0,
-                      top: 0,
+                      right: 4,
+                      top: 4,
                       child: InkWell(
                         onTap: _busy
                             ? null
                             : () => setState(() => _photos.removeAt(i)),
+                        borderRadius: BorderRadius.circular(99),
                         child: Container(
-                          decoration: const BoxDecoration(
-                            color: Colors.black54,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.6),
                             shape: BoxShape.circle,
                           ),
-                          padding: const EdgeInsets.all(2),
+                          padding: const EdgeInsets.all(4),
                           child: const Icon(
-                            Icons.close,
+                            Icons.close_rounded,
                             color: Colors.white,
-                            size: 16,
+                            size: 15,
                           ),
                         ),
                       ),
@@ -213,36 +253,51 @@ class _EnregistrementVisageScreenState
                   width: 96,
                   height: 96,
                   child: OutlinedButton(
-                    onPressed: _busy ? null : () => _showPickSource(),
-                    child: const Icon(Icons.add_a_photo),
+                    onPressed: _busy ? null : _showPickSource,
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Icon(Icons.add_a_photo_outlined),
                   ),
                 ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Row(
             children: [
-              OutlinedButton.icon(
-                onPressed: _busy
-                    ? null
-                    : () => _ajouterPhoto(ImageSource.camera),
-                icon: const Icon(Icons.camera_alt),
-                label: const Text('Caméra'),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () => _ajouterPhoto(ImageSource.camera),
+                  icon: const Icon(Icons.camera_alt_outlined),
+                  label: const Text('Caméra'),
+                ),
               ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: _busy
-                    ? null
-                    : () => _ajouterPhoto(ImageSource.gallery),
-                icon: const Icon(Icons.photo),
-                label: const Text('Galerie'),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () => _ajouterPhoto(ImageSource.gallery),
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: const Text('Galerie'),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          if (_info != null) Text(_info!),
-          if (_erreur != null) ErreurTexte(_erreur!),
-          const SizedBox(height: 12),
+          if (_info != null) ...[
+            const SizedBox(height: 12),
+            CarteInfo(_info!, icon: Icons.hourglass_top_rounded),
+          ],
+          if (_erreur != null) ...[
+            const SizedBox(height: 12),
+            ErreurTexte(_erreur!),
+          ],
+          const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: _busy ? null : _enregistrer,
             icon: _busy
@@ -251,21 +306,23 @@ class _EnregistrementVisageScreenState
                     width: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.save),
-            label: Text(_busy ? 'Analyse...' : 'Enregistrer le visage'),
+                : const Icon(Icons.save_rounded),
+            label: Text(
+              _busy ? 'Analyse en cours…' : 'Enregistrer le visage',
+            ),
           ),
-          const SizedBox(height: 12),
-          const Text(
+          const SizedBox(height: 16),
+          const CarteInfo(
             'L\'IA aligne les deux yeux avant de calculer l\'empreinte (gabarit ArcFace). '
             'C\'est cet alignement qui rend la comparaison fiable.',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
+            icon: Icons.auto_awesome_rounded,
           ),
-          const SizedBox(height: 8),
-          const Text(
+          const SizedBox(height: 10),
+          const CarteInfo(
             'Confidentialité : les photos restent uniquement sur ce téléphone (cache privé de l\'application) '
             'et sont supprimées après l\'analyse. Seuls les vecteurs du visage sont envoyés à Firestore '
             '(users/{id}/prive/visage), jamais les photos.',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
+            icon: Icons.lock_outline_rounded,
           ),
         ],
       ),
@@ -276,24 +333,26 @@ class _EnregistrementVisageScreenState
     showModalBottomSheet(
       context: context,
       builder: (c) => SafeArea(
-        child: Wrap(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.camera_alt),
-              title: const Text('Caméra'),
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text('Prendre une photo'),
               onTap: () {
                 Navigator.pop(c);
                 _ajouterPhoto(ImageSource.camera);
               },
             ),
             ListTile(
-              leading: const Icon(Icons.photo),
-              title: const Text('Galerie'),
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choisir dans la galerie'),
               onTap: () {
                 Navigator.pop(c);
                 _ajouterPhoto(ImageSource.gallery);
               },
             ),
+            const SizedBox(height: 8),
           ],
         ),
       ),

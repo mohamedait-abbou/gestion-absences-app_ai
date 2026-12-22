@@ -64,7 +64,7 @@ class _VideoAppelScreenState extends State<VideoAppelScreen> {
       source: source,
       maxDuration: const Duration(seconds: 15),
     );
-    if (x == null) return;
+    if (x == null || !mounted) return;
     setState(() {
       _video = File(x.path);
       _erreur = null;
@@ -81,7 +81,7 @@ class _VideoAppelScreenState extends State<VideoAppelScreen> {
     setState(() {
       _running = true;
       _erreur = null;
-      _info = 'Préparation...';
+      _info = 'Préparation…';
       _progress = 0;
     });
     final app = context.read<AppState>();
@@ -93,7 +93,7 @@ class _VideoAppelScreenState extends State<VideoAppelScreen> {
       }
 
       final etudiantIds = widget.etudiants.map((e) => e.id).toList();
-      setState(() => _info = 'Chargement des visages enregistrés...');
+      setState(() => _info = 'Chargement des visages enregistrés…');
       final galerie = await app.faces.galeriePourEtudiants(etudiantIds);
       if (!mounted) return;
       if (galerie.isEmpty) {
@@ -132,11 +132,11 @@ class _VideoAppelScreenState extends State<VideoAppelScreen> {
             ],
           ),
         );
-        if (continuer != true) return;
+        if (!mounted || continuer != true) return;
       }
       setState(
         () => _info =
-            'Analyse de la vidéo... (${galerie.length}/${etudiantIds.length} visages à jour)',
+            'Analyse de la vidéo… (${galerie.length}/${etudiantIds.length} visages à jour)',
       );
       final resultat = await _service.analyserVideo(
         video: video,
@@ -152,82 +152,177 @@ class _VideoAppelScreenState extends State<VideoAppelScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Analyse terminée: ${resultat.presents.length} présent(s), ${resultat.absents.length} absent(s).',
+            'Analyse terminée : ${resultat.presents.length} présent(s), ${resultat.absents.length} absent(s).',
           ),
         ),
       );
       Navigator.pop(context);
     } catch (e) {
-      setState(() => _erreur = 'Erreur analyse: $e');
+      if (mounted) setState(() => _erreur = 'Erreur analyse : $e');
     } finally {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _running = false;
           _info = null;
         });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Appel par vidéo (IA)')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
-          Text(
-            'Séance: ${widget.seance.matiereNom} · ${widget.seance.groupeNom}',
-            style: const TextStyle(fontWeight: FontWeight.w600),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PastilleIcone(Icons.videocam_rounded, taille: 42),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${widget.seance.matiereNom} · ${widget.seance.groupeNom}',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${dateFr(widget.seance.date)} · ${widget.seance.creneau}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-          const SizedBox(height: 8),
-          const Text(
+          const SizedBox(height: 14),
+          const CarteInfo(
             'Filmez la classe pendant ~10 secondes. Pour de meilleurs résultats : visages de face, '
             'pas trop petits, lumière uniforme, évitez le contre-jour. '
             'L\'analyse se fait sur le téléphone (hors ligne). Vous pourrez corriger le résultat avant validation.',
+            icon: Icons.tips_and_updates_rounded,
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'Les visages doivent avoir été enregistrés avec la version actuelle (alignement des yeux). '
-            'Un visage marqué « à ré-enregistrer » ne sera pas reconnu.',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
+          const SizedBox(height: 18),
+          const SectionTitre(
+            'Choisir la vidéo',
+            icone: Icons.movie_creation_outlined,
           ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              OutlinedButton.icon(
-                onPressed: _running
-                    ? null
-                    : () => _pickVideo(ImageSource.camera),
-                icon: const Icon(Icons.videocam),
-                label: const Text('Filmer'),
+          const SizedBox(height: 10),
+          FilledButton.tonalIcon(
+            onPressed: _running
+                ? null
+                : () => _pickVideo(ImageSource.camera),
+            icon: const Icon(Icons.videocam_rounded),
+            label: const Text('Enregistrer une vidéo'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _running
+                ? null
+                : () => _pickVideo(ImageSource.gallery),
+            icon: const Icon(Icons.video_library_outlined),
+            label: const Text('Choisir depuis la galerie'),
+          ),
+          if (_video != null) ...[
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    PastilleIcone(
+                      Icons.check_circle_rounded,
+                      couleur: couleurSucces(context),
+                      taille: 38,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Vidéo sélectionnée',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                          Text(
+                            _video!.path.split('/').last,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: _running
-                    ? null
-                    : () => _pickVideo(ImageSource.gallery),
-                icon: const Icon(Icons.video_library),
-                label: const Text('Choisir une vidéo'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (_video != null)
-            Text(
-              'Vidéo : ${_video!.path.split('/').last}',
-              style: const TextStyle(fontSize: 12),
-            ),
-          const SizedBox(height: 12),
-          if (_running) ...[
-            LinearProgressIndicator(value: _progress == 0 ? null : _progress),
-            const SizedBox(height: 8),
-            Text(
-              _info ??
-                  'Analyse en cours... ${(_progress * 100).toStringAsFixed(0)}%',
             ),
           ],
-          if (_erreur != null) ErreurTexte(_erreur!),
-          const SizedBox(height: 16),
+          if (_running) ...[
+            const SizedBox(height: 14),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2.2),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            _info ??
+                                'Analyse en cours… ${(_progress * 100).toStringAsFixed(0)} %',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: LinearProgressIndicator(
+                        value: _progress == 0 ? null : _progress,
+                        minHeight: 7,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          if (_erreur != null) ...[
+            const SizedBox(height: 14),
+            ErreurTexte(_erreur!),
+          ],
+          const SizedBox(height: 18),
           FilledButton.icon(
             onPressed: _running ? null : _analyser,
             icon: _running
@@ -236,14 +331,23 @@ class _VideoAppelScreenState extends State<VideoAppelScreen> {
                     width: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.auto_awesome),
-            label: Text(_running ? 'Analyse en cours...' : 'Analyser la vidéo'),
+                : const Icon(Icons.auto_awesome_rounded),
+            label: Text(
+              _running ? 'Analyse en cours…' : 'Analyser la vidéo',
+            ),
           ),
-          const SizedBox(height: 16),
-          const Text(
-            'Note : le fichier du modèle mobilefacenet.tflite doit être dans flutter_app/assets/. '
+          const SizedBox(height: 18),
+          CarteInfo(
+            'Les visages doivent avoir été enregistrés avec la version actuelle (alignement des yeux). '
+            'Un visage marqué « à ré-enregistrer » ne sera pas reconnu.',
+            icon: Icons.warning_amber_rounded,
+            couleur: couleurAlerte(context),
+          ),
+          const SizedBox(height: 10),
+          const CarteInfo(
+            'Le fichier du modèle mobilefacenet.tflite doit être dans flutter_app/assets/. '
             'Sinon, l\'appel manuel reste disponible.',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
+            icon: Icons.memory_rounded,
           ),
         ],
       ),
